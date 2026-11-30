@@ -1,0 +1,160 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #0b1530;
+}
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  min-height: 100dvh;
+  color: #fff;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.font-display {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.glass {
+  background: rgba(10, 20, 48, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+.scroll-y {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pop-in {
+  animation: pop-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes count-pop {
+  0% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.0;
+    transform: scale(0.82);
+  }
+}
+.count-pop {
+  animation: count-pop 0.9s ease-out both;
+}
+
+@keyframes toast-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+  12% {
+    opacity: 1;
+    transform: none;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.toast-in {
+  animation: toast-in 1.8s ease-out both;
+}
+
+@keyframes speed-lines {
+  from {
+    transform: rotate(0deg) scale(1.15);
+  }
+  to {
+    transform: rotate(6deg) scale(1.15);
+  }
+}
+.boost-lines {
+  background: repeating-conic-gradient(from 0deg at 50% 52%, rgba(255, 255, 255, 0) 0deg 5deg, rgba(160, 215, 255, 0.5) 5.4deg 5.8deg, rgba(255, 255, 255, 0) 6.2deg 11deg);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 52%, transparent 38%, #000 82%);
+  mask-image: radial-gradient(ellipse at 50% 52%, transparent 38%, #000 82%);
+  animation: speed-lines 0.12s linear infinite alternate;
+}
+
+@keyframes low-time {
+  50% {
+    opacity: 0.35;
+  }
+}
+.low-time {
+  animation: low-time 0.7s ease-in-out infinite;
+}
+
+.safe-pad {
+  padding-top: max(env(safe-area-inset-top), 10px);
+  padding-right: max(env(safe-area-inset-right), 12px);
+  padding-bottom: max(env(safe-area-inset-bottom), 10px);
+  padding-left: max(env(safe-area-inset-left), 12px);
+}
+
+button {
+  font-family: inherit;
+  touch-action: manipulation;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boost-lines,
+  .low-time {
+    animation: none;
+  }
+}
+
+/* Sonner toasts stay usable but sit above the game UI */
+[data-sonner-toaster] {
+  z-index: 10000;
+}
+
+@keyframes coin-bump {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    transform: scale(1.35) rotate(-14deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+.coin-bump {
+  animation: coin-bump 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
