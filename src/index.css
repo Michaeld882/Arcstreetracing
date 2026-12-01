@@ -158,3 +158,21 @@ button {
 .coin-bump {
   animation: coin-bump 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+
+@keyframes coin-plus {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(8px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(26px) scale(1);
+  }
+}
+.coin-plus {
+  animation: coin-plus 0.8s ease-out both;
+}

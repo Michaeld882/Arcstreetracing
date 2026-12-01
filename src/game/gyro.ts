@@ -13,12 +13,14 @@ interface PermissionCtor {
  */
 export class Gyro {
   status: GyroStatus = 'idle'
-  sensitivity = 1
+  sensitivity = 0.8
+  deadzone = 3.5
   neutral = 0
   invert = false
   onStatus: ((s: GyroStatus) => void) | null = null
 
   private roll = 0
+  private lastT = 0
   private hasSample = false
   private listening = false
 
@@ -41,6 +43,10 @@ export class Gyro {
     const sy = ux * Math.sin(angle) + uy * Math.cos(angle)
     if (Math.hypot(sx, sy) < 0.3) return // phone lying flat: roll is meaningless
     const roll = Math.atan2(-sx, sy) / D2R
+    // time-based low-pass filter so smoothing does not depend on the sensor rate
+    const now = e.timeStamp || performance.now()
+    const dtMs = Math.min(50, Math.max(4, now - this.lastT))
+    this.lastT = now
     if (!this.hasSample) {
       this.roll = roll
       this.hasSample = true
@@ -48,7 +54,7 @@ export class Gyro {
       let d = roll - this.roll
       if (d > 180) d -= 360
       if (d < -180) d += 360
-      this.roll += d * 0.3
+      this.roll += d * (1 - Math.exp(-dtMs / 70))
     }
     if (this.status !== 'active') this.setStatus('active')
   }
@@ -102,14 +108,17 @@ export class Gyro {
     return this.invert ? -d : d
   }
 
-  /** Steering from -1 to 1. Smooth dead zone and a gentle response curve. */
+  /**
+   * Steering from -1 to 1. A dead zone around neutral ignores small movements and the response
+   * starts at zero beyond it, so there is no jump. Full lock needs about 40 degrees at sensitivity 1.
+   */
   get steer(): number {
-    const a = this.angle
-    const dead = 2.5
-    const full = 32 / Math.min(2, Math.max(0.5, this.sensitivity))
+    const a = Math.max(-90, Math.min(90, this.angle))
+    const dead = Math.max(0.5, this.deadzone)
+    const full = 40 / Math.min(1.5, Math.max(0.5, this.sensitivity))
     const mag = Math.max(0, Math.abs(a) - dead)
-    const x = Math.min(1, mag / Math.max(1, full - dead))
-    return Math.sign(a) * Math.pow(x, 1.15)
+    const x = Math.min(1, mag / Math.max(5, full - dead))
+    return Math.sign(a) * Math.pow(x, 1.35)
   }
 
   /** Store the current phone position as neutral. Returns the stored angle or null without a sensor. */

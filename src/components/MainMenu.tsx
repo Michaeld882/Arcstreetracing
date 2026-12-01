@@ -32,7 +32,7 @@ export function MainMenu({ save, go }: { save: SaveData; go: (s: Screen) => void
         </div>
 
         <div className="pointer-events-auto grid w-full max-w-[340px] grid-cols-2 gap-2.5">
-          <Btn variant="primary" size="lg" className="col-span-2" icon={<Play size={22} fill="currentColor" />} onClick={() => go('tracks')}>
+          <Btn variant="primary" size="lg" className="col-span-2" icon={<Play size={22} fill="currentColor" />} onClick={() => go('levels')}>
             Play
           </Btn>
           <Btn icon={<Wrench size={18} />} onClick={() => go('garage')}>

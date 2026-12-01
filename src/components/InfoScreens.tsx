@@ -104,15 +104,27 @@ export function SettingsScreen({
         </Row>
         {tiltOn && (
           <>
-            <Row title="Tilt sensitivity" hint={`${settings.tiltSensitivity.toFixed(1)}x. Higher turns with less tilt.`}>
+            <Row title="Tilt sensitivity" hint={`${settings.tiltSensitivity.toFixed(1)}x. Lower is calmer, higher turns with less tilt.`}>
               <div className="w-[190px]">
                 <Slider
                   label="Tilt sensitivity"
                   min={0.5}
-                  max={2}
+                  max={1.5}
                   step={0.1}
                   value={settings.tiltSensitivity}
                   onChange={(v) => update({ tiltSensitivity: Math.round(v * 10) / 10 })}
+                />
+              </div>
+            </Row>
+            <Row title="Dead zone" hint={`${settings.tiltDeadzone.toFixed(1)} deg around neutral is ignored`}>
+              <div className="w-[190px]">
+                <Slider
+                  label="Tilt dead zone"
+                  min={1}
+                  max={8}
+                  step={0.5}
+                  value={settings.tiltDeadzone}
+                  onChange={(v) => update({ tiltDeadzone: v })}
                 />
               </div>
             </Row>
@@ -185,8 +197,8 @@ const STEPS: { icon: ReactNode; title: string; body: string }[] = [
   { icon: <Octagon size={20} />, title: 'Brake and drift', body: 'Tap Brake to slow down. Hold Brake while steering at speed to drift through bends, which also charges nitro. Keyboard: S or Down.' },
   { icon: <Zap size={20} />, title: 'Nitro', body: 'Hold Nitro for a big speed boost. Collect blue canisters, drift and pass traffic closely to refill the tank. Keyboard: Space.' },
   { icon: <Coins size={20} />, title: 'Collect USDC coins', body: 'Drive through the blue USDC coins on the road to fill your coin counter and earn bonus credits. They are in-game collectibles only, with no monetary value.' },
-  { icon: <Timer size={20} />, title: 'Beat the clock', body: 'Every checkpoint adds time. Run out of time before the finish line and the race is lost.' },
-  { icon: <Gauge size={20} />, title: 'Avoid traffic and walls', body: 'Crashes cost speed. Bends push you outward, so steer into them or brake early.' },
+  { icon: <Timer size={20} />, title: 'Beat the clock', body: 'Every checkpoint adds time. Finish before time runs out to complete the level and unlock the next one.' },
+  { icon: <Gauge size={20} />, title: 'Avoid traffic and road works', body: 'Cones, barriers, broken-down cars and traffic cost speed. The barrier gently pushes you back onto the road. Bends push you outward, so steer into them or brake early.' },
   { icon: <Flag size={20} />, title: 'Earn and upgrade', body: 'Finishing earns credits and stars. Spend credits in the Garage on Speed, Handling, Acceleration and Nitro.' },
 ]
 
@@ -220,7 +232,7 @@ export function AboutScreen({ go }: { go: (s: Screen) => void }) {
           </div>
         </div>
         <p className="text-pretty text-sm leading-relaxed text-white/75">
-          A fast arcade racer for phones and desktop. Steer by tilting your phone and race a neon city boulevard and a mountain highway against the clock, dodge traffic, drift
+          A fast arcade racer for phones and desktop. Steer by tilting your phone and race through eight levels of highways, mountain roads and city streets against the clock, dodge traffic, drift
           through the bends and upgrade your car in the Garage.
         </p>
         <p className="text-pretty text-sm leading-relaxed text-white/75">

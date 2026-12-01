@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { CarDef } from './data'
-import { makeBillboard as makeLogoTexture, makeSoftDot } from './textures'
+import { makeBillboard as makeLogoTexture, makeSoftDot, makeStripes } from './textures'
 
 let carEnv: THREE.Texture | null = null
 export function setCarEnvironment(t: THREE.Texture) {
@@ -339,4 +339,73 @@ export function buildTrafficCar(kind: TrafficKind, color: string): TrafficMesh {
   g.position.z = 0.4
   wrapper.add(g)
   return { group: wrapper, len: 9.2, width: 2.5 }
+}
+
+// ---------------------------------------------------------------- road obstacles
+
+export type ObstacleKind = 'cones' | 'barrier' | 'broken'
+
+export interface ObstacleMesh {
+  group: THREE.Group
+  len: number
+  width: number
+  hard: boolean
+}
+
+const obstacleGeo = {
+  cone: new THREE.ConeGeometry(0.3, 0.78, 8).translate(0, 0.39, 0),
+  coneBase: new THREE.BoxGeometry(0.7, 0.06, 0.7).translate(0, 0.03, 0),
+  barrier: new THREE.BoxGeometry(2.7, 0.8, 0.3).translate(0, 0.85, 0),
+  leg: new THREE.BoxGeometry(0.12, 0.9, 0.7).translate(0, 0.45, 0),
+  lamp: new THREE.BoxGeometry(0.3, 0.2, 0.3).translate(0, 1.4, 0),
+  hazard: new THREE.BoxGeometry(0.28, 0.16, 0.1),
+}
+let stripeMat: THREE.MeshLambertMaterial | null = null
+const obstacleMat = {
+  cone: new THREE.MeshLambertMaterial({ color: '#ff6a1a' }),
+  base: new THREE.MeshLambertMaterial({ color: '#2a2d36' }),
+  amber: new THREE.MeshBasicMaterial({ color: '#ffb02e' }),
+}
+
+export function buildObstacle(kind: ObstacleKind): ObstacleMesh {
+  const g = new THREE.Group()
+  if (kind === 'cones') {
+    for (const z of [-1.8, 0, 1.8]) {
+      const c = new THREE.Mesh(obstacleGeo.cone, obstacleMat.cone)
+      c.position.set(0, 0, z)
+      const b = new THREE.Mesh(obstacleGeo.coneBase, obstacleMat.base)
+      b.position.set(0, 0, z)
+      g.add(c, b)
+    }
+    return { group: g, len: 4.4, width: 1.5, hard: false }
+  }
+  if (kind === 'barrier') {
+    if (!stripeMat) {
+      stripeMat = new THREE.MeshLambertMaterial({ map: makeStripes() })
+    }
+    const bar = new THREE.Mesh(obstacleGeo.barrier, stripeMat)
+    g.add(bar)
+    for (const x of [-1.1, 1.1]) {
+      const leg = new THREE.Mesh(obstacleGeo.leg, obstacleMat.base)
+      leg.position.x = x
+      g.add(leg)
+    }
+    const lamp = new THREE.Mesh(obstacleGeo.lamp, obstacleMat.amber)
+    lamp.position.x = -1
+    g.add(lamp)
+    return { group: g, len: 1.6, width: 2.9, hard: true }
+  }
+  const car = buildTrafficCar('sedan', '#7b828f')
+  g.add(car.group)
+  for (const [x, z] of [
+    [-0.85, -2.15],
+    [0.85, -2.15],
+    [-0.85, 2.2],
+    [0.85, 2.2],
+  ] as const) {
+    const h = new THREE.Mesh(obstacleGeo.hazard, obstacleMat.amber)
+    h.position.set(x, 0.85, z)
+    g.add(h)
+  }
+  return { group: g, len: car.len, width: car.width, hard: true }
 }

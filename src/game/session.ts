@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { AudioEngine } from './audio'
 import { buildPlayerCar, type PlayerCar } from './cars'
 import { ChaseCamera } from './chaseCamera'
-import { computeStats, rewardFor, starsFor, type CarDef, type CarStats, type TrackDef } from './data'
+import { computeStats, rewardFor, scoreFor, starsFor, type CarDef, type CarStats, type TrackDef } from './data'
 import { Particles, SpeedStreaks } from './effects'
 import type { Input } from './input'
 import { UsdcCoins } from './coins'
@@ -68,15 +68,21 @@ export class RaceSession {
   private pickupsGot = 0
   private coinsGot = 0
   private coinCombo = 0
+  private coinGain = 1
   private lastCoinAt = -10
   private nearMisses = 0
   private braking = false
   private autoNitroT = 0
   private brakePitch = 0
   private brakeLit = false
+  private headlight: THREE.SpotLight | null = null
+  private camS = 0
+  private camD = 0
+  private hintIndex = 0
   private sparkQueue = 0
 
   private anchor = new THREE.Vector3()
+  private camPos = new THREE.Vector3()
   private lookAt = new THREE.Vector3()
   private tmpA = new THREE.Vector3()
   private tmpB = new THREE.Vector3()
@@ -90,8 +96,12 @@ export class RaceSession {
     this.track = world.track
     this.player = createPlayer(100)
     this.traffic = new Traffic(world.scene, this.track, world.path, this.track.trafficCount)
-    this.pickups = new Pickups(world.scene, this.track, world.path)
-    this.coins = new UsdcCoins(world.scene, this.track, world.path, this.pickups.spots)
+    this.pickups = new Pickups(world.scene, this.track, world.path, this.traffic.obstacleSpots)
+    this.coins = new UsdcCoins(world.scene, this.track, world.path, [...this.pickups.spots, ...this.traffic.obstacleSpots])
+    if (this.track.night) {
+      this.headlight = new THREE.SpotLight('#fff3d6', 140, 120, 0.55, 0.65, 1.2)
+      world.scene.add(this.headlight, this.headlight.target)
+    }
     this.smoke = new Particles(120, this.dotTex, false, 1.8, -0.4)
     this.flame = new Particles(160, this.dotTex, true, 2.5, 0)
     world.scene.add(this.smoke.points, this.flame.points, this.streaks.lines)
@@ -143,6 +153,9 @@ export class RaceSession {
     this.phase = mode === 'race' ? 'countdown' : 'racing'
     this.chase.snap()
     this.chase.shake = 0
+    this.camS = this.player.s
+    this.camD = this.player.d
+    this.hintIndex = 0
     this.poseCar(0)
     if (mode === 'race') this.deps.audio.startEngine()
   }
@@ -170,6 +183,7 @@ export class RaceSession {
     this.traffic.dispose()
     this.pickups.dispose()
     this.coins.dispose()
+    if (this.headlight) this.world.scene.remove(this.headlight, this.headlight.target)
     this.smoke.dispose()
     this.flame.dispose()
     this.streaks.dispose()
@@ -180,6 +194,7 @@ export class RaceSession {
 
   update(dt: number, camera: THREE.PerspectiveCamera, viewportHeight: number) {
     this.clock += dt
+    this.camPos.copy(camera.position)
     const p = this.player
     const audio = this.deps.audio
 
@@ -236,22 +251,28 @@ export class RaceSession {
     }
   }
 
+  private blockers() {
+    return this.traffic.cars.map((c) => ({ s: c.s, d: c.d, len: c.mesh.len, active: c.active }))
+  }
+
   private updateCoins(dt: number, camera: THREE.PerspectiveCamera) {
     if (!this.car) return
     const live = this.phase !== 'paused'
     const collect = this.phase === 'racing'
-    const got = this.coins.update(live ? dt : 0, this.player, this.car.group.position, camera.position, collect)
+    const got = this.coins.update(live ? dt : 0, this.player, this.car.group.position, camera.position, collect, this.blockers())
     if (got <= 0) return
     // sparkle where the coin was
-    for (let i = 0; i < 6 * got; i++) {
-      this.tmpB.set((Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 5)
-      this.flame.emit(this.coins.lastPos, this.tmpB, 0.4, 0.55, 0.1, this.tmpC.set('#8fa6ff'), 1)
+    for (let i = 0; i < Math.min(8, 3 * got); i++) {
+      this.tmpB.set((Math.random() - 0.5) * 3, 0.8 + Math.random() * 1.6, (Math.random() - 0.5) * 3)
+      this.flame.emit(this.coins.lastPos, this.tmpB, 0.3, 0.3, 0.05, this.tmpC.set('#8fa6ff'), 0.9)
     }
     if (this.mode !== 'race') return
     this.coinsGot += got
+    this.coinGain = got
     this.coinCombo = this.clock - this.lastCoinAt < 1.4 ? this.coinCombo + got : 0
     this.lastCoinAt = this.clock
     this.deps.audio.sfx('coin', this.coinCombo)
+    this.publish(true)
   }
 
   private controls(): Controls {
@@ -266,27 +287,23 @@ export class RaceSession {
     const p = this.player
     const t = this.track
     let bestLane = 0
-    let bestClear = -1
+    let bestScore = -1
     let ownClear = 999
     for (let lane = 0; lane < t.lanes; lane++) {
       const cx = laneCenter(t, lane)
-      let clear = 220
-      for (const c of this.traffic.cars) {
-        if (!c.active || c.lane !== lane) continue
-        const gap = c.s - p.s
-        if (gap > -8 && gap < clear) clear = gap
-      }
-      if (Math.abs(cx - p.d) < t.laneWidth / 2) ownClear = clear
-      const score = clear + (Math.abs(cx - p.d) < t.laneWidth / 2 ? 40 : 0)
-      if (score > bestClear) {
-        bestClear = score
+      const clear = this.traffic.laneClearance(cx, p.s, 220)
+      const own = Math.abs(cx - p.d) < t.laneWidth / 2
+      if (own) ownClear = clear
+      const score = clear + (own ? 40 : 0)
+      if (score > bestScore) {
+        bestScore = score
         bestLane = lane
       }
     }
     const target = laneCenter(t, bestLane)
-    const steer = clamp((target - p.d) * 0.45 - p.vd * 0.08, -1, 1)
+    const steer = clamp((target - p.d) * 0.4 - p.vd * 0.08, -1, 1)
     this.autoNitroT -= 1 / 60
-    const brake = ownClear < 20 && p.v > 24
+    const brake = ownClear < 18 && p.v > 24
     if (this.autoNitroT < -6) this.autoNitroT = 3
     const nitro = this.autoNitroT > 0 && p.nitro > 20
     return { steer, brake, nitro, throttle: true }
@@ -326,13 +343,17 @@ export class RaceSession {
     const tev = this.traffic.update(dt, p, collide)
     this.traffic.syncMeshes()
     if (tev.hitStrength > 0) this.onImpact(tev.hitStrength, false, settings)
+    if (tev.softHits > 0) {
+      this.deps.audio.sfx('scrape')
+      this.sparkQueue += 6
+    }
     if (tev.nearMisses > 0 && this.mode === 'race') {
       this.nearMisses += tev.nearMisses
       p.nitro = Math.min(this.stats.nitroCap, p.nitro + 5 * tev.nearMisses)
       this.pushToast('Near miss +nitro', 'good')
       audio.sfx('nearmiss')
     }
-    const got = this.pickups.update(dt, p)
+    const got = this.pickups.update(dt, p, this.camPos)
     if (got > 0 && this.mode === 'race') {
       this.pickupsGot += got
       p.nitro = Math.min(this.stats.nitroCap, p.nitro + 25 * got)
@@ -346,6 +367,7 @@ export class RaceSession {
     }
 
     if (this.phase === 'racing') {
+      this.runHints()
       this.elapsed += dt
       this.timeLeft -= dt
       const cp = this.track.checkpoints[this.nextCp]
@@ -364,7 +386,7 @@ export class RaceSession {
   }
 
   private onImpact(strength: number, wall: boolean, settings: Settings) {
-    this.chase.shake = Math.min(1.4, 0.3 + strength * 0.06)
+    if (strength >= 8) this.chase.shake = Math.min(1.2, 0.25 + strength * 0.04)
     this.deps.audio.sfx(wall ? 'scrape' : 'crash')
     if (settings.vibration && 'vibrate' in navigator) navigator.vibrate?.(wall ? 25 : 70)
     this.sparkQueue += wall ? 8 : 16
@@ -395,9 +417,28 @@ export class RaceSession {
       nearMisses: this.nearMisses,
       usdcCoins: this.coinsGot,
       usdcTotal: this.coins.total,
+      level: t.level,
+      score: scoreFor(t, won, time, stars, this.coinsGot),
     }
     this.endTimer = won ? 1.4 : 1.1
     this.publish(true)
+  }
+
+  /** Short tips on level 1 so new players learn the controls as they drive. */
+  private runHints() {
+    if (this.track.level !== 1) return
+    const hints: [number, string][] = [
+      [30, 'Tilt your phone to steer'],
+      [170, 'Drive through the USDC coins'],
+      [520, 'Hold Nitro for a speed boost'],
+      [1100, 'Brake and steer to drift'],
+      [1700, 'Pass traffic closely for bonus nitro'],
+    ]
+    const h = hints[this.hintIndex]
+    if (h && this.player.s >= h[0]) {
+      this.hintIndex++
+      this.pushToast(h[1], 'info')
+    }
   }
 
   private pushToast(text: string, tone: Toast['tone']) {
@@ -427,18 +468,31 @@ export class RaceSession {
     car.glow.visible = true
     car.body.visible = p.hitCooldown <= 0.3 || Math.floor(this.clock * 20) % 2 === 0
     car.group.updateMatrixWorld(true)
+    if (this.headlight) {
+      car.group.localToWorld(this.tmpA.set(0, 1.0, -1.6))
+      this.headlight.position.copy(this.tmpA)
+      car.group.localToWorld(this.tmpB.set(0, 0.2, -30))
+      this.headlight.target.position.copy(this.tmpB)
+      this.headlight.target.updateMatrixWorld()
+    }
   }
 
   private updateCamera(dt: number, camera: THREE.PerspectiveCamera) {
     const p = this.player
     const path = this.world.path
-    path.at(p.s, pt)
-    this.anchor.set(pt.x + pt.rx * p.d * 0.8, pt.y + 0.6, pt.z + pt.rz * p.d * 0.8)
-    path.at(p.s + 16, pt)
-    this.lookAt.set(pt.x + pt.rx * p.d * 0.55, pt.y + 1.4, pt.z + pt.rz * p.d * 0.55)
-    path.at(p.s, pt)
+    // follow the car through a smoothed distance and lateral offset so collisions never jolt the view
+    if (this.phase !== 'paused') {
+      this.camS += p.v * dt
+      this.camS += (p.s - this.camS) * (1 - Math.exp(-9 * dt))
+      this.camD += (p.d - this.camD) * (1 - Math.exp(-7 * dt))
+    }
+    path.at(this.camS, pt)
+    this.anchor.set(pt.x + pt.rx * this.camD * 0.8, pt.y + 0.6, pt.z + pt.rz * this.camD * 0.8)
+    path.at(this.camS + 16, pt)
+    this.lookAt.set(pt.x + pt.rx * this.camD * 0.55, pt.y + 1.4, pt.z + pt.rz * this.camD * 0.55)
+    path.at(this.camS, pt)
     const speed01 = clamp(p.v / (this.stats.topSpeed + 24), 0, 1)
-    this.chase.update(dt, camera, this.anchor, this.lookAt, pt.h + p.yaw * 0.25, speed01, p.boosting, camera.aspect)
+    this.chase.update(dt, camera, this.anchor, this.lookAt, pt.h + p.yaw * 0.2, speed01, p.boosting, camera.aspect)
   }
 
   private emitSparks(n: number) {
@@ -477,11 +531,11 @@ export class RaceSession {
         }
       }
     }
-    if (p.drifting && p.v > 20 && Math.random() < dt * 90) {
+    if ((p.drifting || (p.sliding && p.driftAmt > 0.25)) && p.v > 20 && Math.random() < dt * (p.drifting ? 90 : 40)) {
       for (const x of [-0.92, 0.92]) {
         car.group.localToWorld(this.tmpA.set(x, 0.15, 1.35))
         this.tmpB.set(vx * 0.5 + (Math.random() - 0.5) * 2, 0.8 + Math.random(), vz * 0.5 + (Math.random() - 0.5) * 2)
-        this.smoke.emit(this.tmpA, this.tmpB, 0.9, 0.9, 3.4, this.tmpC.set('#e9edf3'), 0.55)
+        this.smoke.emit(this.tmpA, this.tmpB, 0.8, 0.5, 1.8, this.tmpC.set('#e9edf3'), 0.4)
       }
       if (Math.random() < 0.35) {
         car.group.localToWorld(this.tmpA.set(Math.random() < 0.5 ? -0.9 : 0.9, 0.1, 1.3))
@@ -517,8 +571,10 @@ export class RaceSession {
       toast: this.toast,
       lowTime: this.phase === 'racing' && this.timeLeft < 10,
       coins: this.coinsGot,
+      coinGain: this.coinGain,
       coinsTotal: this.coins.total,
       steer: p.steer,
+      level: t.level,
     }
     this.deps.events.onHud(hud)
   }

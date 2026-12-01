@@ -16,6 +16,8 @@ export interface Loadout {
   upgrades: Upgrades
 }
 
+const MENU_LEVEL: TrackId = 'level3'
+
 type Mode = 'menu' | 'garage' | 'race'
 type Progress = (p: number, label: string) => void
 
@@ -34,7 +36,7 @@ export class Engine {
   private camera = new THREE.PerspectiveCamera(60, 1, 0.4, 1500)
   private garage: GarageScene
   private sessions = new Map<TrackId, CachedSession>()
-  private active: TrackId = 'highway'
+  private active: TrackId = MENU_LEVEL
   private mode: Mode = 'menu'
   private raf = 0
   private last = 0
@@ -46,6 +48,10 @@ export class Engine {
   private bestTimes: Partial<Record<TrackId, number>> = {}
   private disposed = false
   private building = false
+  private frameAvg = 16
+  private slowFor = 0
+  private fastFor = 0
+  private dprScale = 1
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -94,7 +100,7 @@ export class Engine {
     this.garage.setCar(getCar(this.loadout.carId), this.loadout.color)
     onProgress(0.15, 'Building the showroom')
     await yieldFrame()
-    await this.ensureSession('highway', (p) => onProgress(0.15 + p * 0.85, 'Building the road'))
+    await this.ensureSession(MENU_LEVEL, (p) => onProgress(0.15 + p * 0.85, 'Building the road'))
     if (this.disposed) return
     this.showMenu()
     this.last = performance.now()
@@ -134,6 +140,7 @@ export class Engine {
   private applyGyroSettings() {
     this.gyro.sensitivity = this.settings.tiltSensitivity
     this.gyro.neutral = this.settings.tiltNeutral
+    this.gyro.deadzone = this.settings.tiltDeadzone
     this.gyro.invert = this.settings.tiltInvert
   }
 
@@ -180,8 +187,8 @@ export class Engine {
 
   private applyPixelRatio() {
     const dpr = window.devicePixelRatio || 1
-    const ratio = this.settings.quality === 'low' ? Math.min(1, dpr) : Math.min(dpr, 1.75)
-    this.renderer.setPixelRatio(ratio)
+    const ratio = (this.settings.quality === 'low' ? Math.min(1, dpr) : Math.min(dpr, 1.75)) * this.dprScale
+    this.renderer.setPixelRatio(Math.max(0.6, ratio))
     this.renderer.setSize(this.width, this.height, false)
   }
 
@@ -223,6 +230,14 @@ export class Engine {
       })
       const entry: CachedSession = { session, quality, loadoutVersion: -1 }
       this.sessions.set(id, entry)
+      // keep memory low on phones: only the menu backdrop and the level being played stay loaded
+      for (const [other, cached] of this.sessions) {
+        if (other !== id && other !== MENU_LEVEL) {
+          cached.session.dispose()
+          cached.session.world.dispose()
+          this.sessions.delete(other)
+        }
+      }
       return entry
     } finally {
       this.building = false
@@ -232,9 +247,9 @@ export class Engine {
   showMenu() {
     this.mode = 'menu'
     this.audio.stopEngine()
-    const c = this.sessions.get('highway')
+    const c = this.sessions.get(MENU_LEVEL)
     if (!c) return
-    this.active = 'highway'
+    this.active = MENU_LEVEL
     this.applyLoadout(c)
     c.session.reset('attract')
   }
@@ -284,11 +299,39 @@ export class Engine {
 
   // ---------------------------------------------------------------- loop
 
+  /** Lower the render resolution when frames run long, raise it again when there is headroom. */
+  private adaptResolution(rawMs: number, dt: number) {
+    if (rawMs > 200) return // tab was in the background
+    this.frameAvg += (rawMs - this.frameAvg) * 0.05
+    if (this.frameAvg > 21 && this.dprScale > 0.65) {
+      this.slowFor += dt
+      this.fastFor = 0
+      if (this.slowFor > 1.2) {
+        this.slowFor = 0
+        this.dprScale = Math.max(0.65, this.dprScale - 0.12)
+        this.applyPixelRatio()
+      }
+    } else if (this.frameAvg < 15.5 && this.dprScale < 1) {
+      this.fastFor += dt
+      this.slowFor = 0
+      if (this.fastFor > 5) {
+        this.fastFor = 0
+        this.dprScale = Math.min(1, this.dprScale + 0.08)
+        this.applyPixelRatio()
+      }
+    } else {
+      this.slowFor = 0
+      this.fastFor = 0
+    }
+  }
+
   private frame = (t: number) => {
     if (this.disposed) return
     this.raf = requestAnimationFrame(this.frame)
-    const dt = Math.min(0.05, Math.max(0.0005, (t - this.last) / 1000))
+    const raw = t - this.last
+    const dt = Math.min(0.05, Math.max(0.0005, raw / 1000))
     this.last = t
+    this.adaptResolution(raw, dt)
     this.input.analog = this.settings.steering === 'tilt' ? this.gyro.steer : 0
     if (this.mode === 'garage') {
       this.garage.update(dt, this.width, this.height)

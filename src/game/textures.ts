@@ -315,15 +315,25 @@ export function makeSoftDot(): THREE.CanvasTexture {
   })
 }
 
-export function makeSkyTexture(top: string, mid: string, horizon: string): THREE.CanvasTexture {
-  return canvasTexture(8, 256, (ctx, w, h) => {
+export function makeSkyTexture(top: string, mid: string, horizon: string, stars = false): THREE.CanvasTexture {
+  const w = stars ? 1024 : 8
+  return canvasTexture(w, stars ? 512 : 256, (ctx, cw, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h)
     g.addColorStop(0, top)
     g.addColorStop(0.45, mid)
     g.addColorStop(0.5, horizon)
     g.addColorStop(1, horizon)
     ctx.fillStyle = g
-    ctx.fillRect(0, 0, w, h)
+    ctx.fillRect(0, 0, cw, h)
+    if (stars) {
+      for (let i = 0; i < 260; i++) {
+        const y = Math.random() * h * 0.42
+        const a = 0.3 + Math.random() * 0.7 * (1 - y / (h * 0.42))
+        ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`
+        const r = Math.random() < 0.1 ? 2.2 : 1.2
+        ctx.fillRect(Math.random() * cw, y, r, r)
+      }
+    }
   })
 }
 
@@ -336,5 +346,22 @@ export function makeSunGlow(color: string): THREE.CanvasTexture {
     g.addColorStop(1, 'rgba(255,200,140,0)')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, w, h)
+  })
+}
+
+export function makeStripes(): THREE.CanvasTexture {
+  return canvasTexture(128, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#e4262d'
+    for (let x = -h; x < w + h; x += 32) {
+      ctx.beginPath()
+      ctx.moveTo(x, h)
+      ctx.lineTo(x + 16, h)
+      ctx.lineTo(x + 16 + h, 0)
+      ctx.lineTo(x + h, 0)
+      ctx.closePath()
+      ctx.fill()
+    }
   })
 }

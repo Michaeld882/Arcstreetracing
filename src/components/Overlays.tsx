@@ -1,5 +1,5 @@
-import { Crosshair, Flag, Home, Pause, Play, RotateCcw, Star, TimerOff } from 'lucide-react'
-import { TRACKS } from '@/game/data'
+import { ChevronRight, Crosshair, Flag, Home, LayoutGrid, LockOpen, Pause, Play, RotateCcw, Star, TimerOff, Trophy } from 'lucide-react'
+import { levelById } from '@/game/data'
 import { formatTime, toDisplaySpeed, unitLabel } from '@/game/format'
 import type { RaceResult, SpeedUnit } from '@/game/types'
 import { ArcMark, Btn, UsdcCoin } from './ui'
@@ -73,32 +73,41 @@ function Stat({ label, value }: { label: string; value: string }) {
 export function ResultScreen({
   result,
   units,
+  nextName,
+  unlockedNext,
+  onNext,
   onRestart,
+  onLevels,
   onMenu,
 }: {
   result: RaceResult
   units: SpeedUnit
+  nextName: string | null
+  unlockedNext: boolean
+  onNext: () => void
   onRestart: () => void
+  onLevels: () => void
   onMenu: () => void
 }) {
-  const track = TRACKS[result.track]
+  const track = levelById(result.track)
+  const champion = result.won && !nextName
   return (
     <div className="safe-pad pointer-events-auto absolute inset-0 z-10 flex items-center justify-center bg-[#0b1530]/75 backdrop-blur-sm">
-      <div className="glass pop-in scroll-y flex max-h-full w-[min(460px,94vw)] flex-col gap-4 rounded-3xl p-5">
+      <div className="glass pop-in scroll-y flex max-h-full w-[min(480px,94vw)] flex-col gap-3.5 rounded-3xl p-5">
         <div className="flex items-center gap-3">
           <div
             className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
               result.won ? 'bg-emerald-400 text-emerald-950' : 'bg-rose-500 text-white'
             }`}
           >
-            {result.won ? <Flag size={26} /> : <TimerOff size={26} />}
+            {champion ? <Trophy size={26} /> : result.won ? <Flag size={26} /> : <TimerOff size={26} />}
           </div>
           <div className="min-w-0">
-            <h2 className="font-display text-3xl font-bold leading-none tracking-[-0.03em]">
-              {result.won ? 'Race complete' : "Time's up"}
+            <h2 className="font-display text-[28px] font-bold leading-none tracking-[-0.03em]">
+              {champion ? 'Champion!' : result.won ? 'Level complete' : "Time's up"}
             </h2>
-            <p className="mt-1 text-sm text-white/65">
-              {track.name}
+            <p className="mt-1 truncate text-sm text-white/65">
+              Level {track.level}: {track.name}
               {result.won ? '' : `, ${Math.round(result.progress * 100)}% of the road`}
             </p>
           </div>
@@ -117,15 +126,23 @@ export function ResultScreen({
               ))}
             </div>
             {result.isBest && (
-              <span className="rounded-full bg-arc-500 px-3 py-1 text-xs font-bold uppercase tracking-[0.12em]">New best</span>
+              <span className="rounded-full bg-[#6b4cff] px-3 py-1 text-xs font-bold uppercase tracking-[0.12em]">New best</span>
             )}
+          </div>
+        )}
+
+        {unlockedNext && nextName && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-[#a68bff]/50 bg-[#6b4cff]/20 px-3.5 py-2.5 text-sm">
+            <LockOpen size={18} className="shrink-0 text-[#b79dff]" />
+            <span>
+              <span className="font-semibold">Level {track.level + 1} unlocked:</span> {nextName}
+            </span>
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-2">
           <Stat label="Time" value={formatTime(result.time)} />
-          <Stat label="Credits earned" value={`+${result.coins}`} />
-          <Stat label="Top speed" value={`${toDisplaySpeed(result.topSpeed, units)} ${unitLabel(units)}`} />
+          <Stat label="Score" value={result.score.toLocaleString()} />
           <div className="flex items-center justify-between rounded-2xl bg-white/8 px-3 py-2">
             <div className="flex flex-col">
               <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">USDC coins</span>
@@ -135,7 +152,8 @@ export function ResultScreen({
             </div>
             <UsdcCoin size={28} />
           </div>
-          <Stat label="Nitro picked up" value={String(result.pickups)} />
+          <Stat label="Credits earned" value={`+${result.coins}`} />
+          <Stat label="Top speed" value={`${toDisplaySpeed(result.topSpeed, units)} ${unitLabel(units)}`} />
           <Stat label={result.won ? 'Best time' : 'Distance'} value={result.won ? formatTime(result.bestTime ?? result.time) : `${(result.distance / 1000).toFixed(2)} km`} />
         </div>
 
@@ -143,13 +161,31 @@ export function ResultScreen({
           USDC coins are in-game collectibles only. They have no monetary value and are not real USDC.
         </p>
 
-        <div className="flex flex-col gap-2.5 landscape:flex-row">
-          <Btn variant="primary" size="lg" className="flex-1" icon={<RotateCcw size={20} />} onClick={onRestart}>
-            {result.won ? 'Race again' : 'Try again'}
-          </Btn>
-          <Btn className="flex-1" icon={<Home size={18} />} onClick={onMenu}>
-            Main menu
-          </Btn>
+        <div className="flex flex-col gap-2.5">
+          {result.won && nextName ? (
+            <Btn variant="primary" size="lg" icon={<ChevronRight size={22} />} onClick={onNext}>
+              Next level
+            </Btn>
+          ) : (
+            <Btn variant="primary" size="lg" icon={<RotateCcw size={20} />} onClick={onRestart}>
+              {result.won ? 'Race again' : 'Try again'}
+            </Btn>
+          )}
+          <div className="grid grid-cols-3 gap-2">
+            {result.won && nextName ? (
+              <Btn className="!px-2 text-sm" icon={<RotateCcw size={16} />} onClick={onRestart}>
+                Replay
+              </Btn>
+            ) : (
+              <span />
+            )}
+            <Btn className="!px-2 text-sm" icon={<LayoutGrid size={16} />} onClick={onLevels}>
+              Levels
+            </Btn>
+            <Btn className="!px-2 text-sm" icon={<Home size={16} />} onClick={onMenu}>
+              Menu
+            </Btn>
+          </div>
         </div>
       </div>
     </div>

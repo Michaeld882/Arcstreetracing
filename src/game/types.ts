@@ -1,4 +1,4 @@
-export type TrackId = 'highway' | 'mountain'
+export type TrackId = 'level1' | 'level2' | 'level3' | 'level4' | 'level5' | 'level6' | 'level7' | 'level8'
 export type CarId = 'viper' | 'comet' | 'nova'
 export type UpgradeKey = 'speed' | 'handling' | 'accel' | 'nitro'
 export type Upgrades = Record<UpgradeKey, number>
@@ -12,11 +12,19 @@ export interface Settings {
   steering: SteeringMode
   tiltSensitivity: number // 0.5 .. 2
   tiltNeutral: number // degrees, calibrated neutral roll
+  tiltDeadzone: number // degrees around neutral that do nothing
   tiltInvert: boolean
   sound: boolean
   quality: Quality
   units: SpeedUnit
   vibration: boolean
+}
+
+export interface LevelRecord {
+  time: number
+  score: number
+  stars: number
+  coins: number
 }
 
 export interface SaveData {
@@ -25,7 +33,7 @@ export interface SaveData {
   selectedTrack: TrackId
   colors: Record<CarId, string>
   upgrades: Record<CarId, Upgrades>
-  bestTimes: Partial<Record<TrackId, number>>
+  levels: Partial<Record<TrackId, LevelRecord>>
   settings: Settings
 }
 
@@ -56,7 +64,9 @@ export interface HudState {
   lowTime: boolean
   coins: number
   coinsTotal: number
+  coinGain: number // coins picked up by the latest pickup
   steer: number // -1..1 current steering
+  level: number
 }
 
 export interface RaceResult {
@@ -74,6 +84,8 @@ export interface RaceResult {
   nearMisses: number
   usdcCoins: number
   usdcTotal: number
+  level: number
+  score: number
 }
 
 export interface EngineEvents {

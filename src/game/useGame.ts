@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MAX_UPGRADE, UPGRADE_COSTS } from './data'
+import { isLevelUnlocked, levelById, MAX_UPGRADE, nextLevelOf, UPGRADE_COSTS } from './data'
 import { Engine } from './engine'
-import { loadSave, writeSave } from './save'
+import { bestTimesOf, loadSave, writeSave } from './save'
 import type { ControlName } from './input'
 import type { GyroStatus, HudState, RaceResult, SaveData, Settings, TrackId, UpgradeKey } from './types'
 
-export type Screen = 'loading' | 'menu' | 'tracks' | 'garage' | 'settings' | 'howto' | 'about' | 'race'
+export type Screen = 'loading' | 'menu' | 'levels' | 'garage' | 'settings' | 'howto' | 'about' | 'race'
 
 export interface LoadState {
   progress: number
@@ -28,6 +28,7 @@ export function useGame() {
   const [hud, setHud] = useState<HudState | null>(null)
   const [result, setResult] = useState<RaceResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [unlockedNext, setUnlockedNext] = useState<TrackId | null>(null)
   const [gyroStatus, setGyroStatus] = useState<GyroStatus>('idle')
 
   const go = useCallback((next: Screen) => {
@@ -56,20 +57,27 @@ export function useGame() {
             onGyro: (st) => setGyroStatus(st),
             onResult: (r) => {
               setResult(r)
+              const nextLevel = nextLevelOf(levelById(r.track))
+              const first = r.won && !saveRef.current.levels[r.track]
+              setUnlockedNext(first && nextLevel ? nextLevel.id : null)
               setSave((prev) => {
-                const next: SaveData = {
-                  ...prev,
-                  coins: prev.coins + r.coins,
-                  bestTimes: { ...prev.bestTimes },
+                const next: SaveData = { ...prev, coins: prev.coins + r.coins, levels: { ...prev.levels } }
+                if (r.won) {
+                  const old = prev.levels[r.track]
+                  next.levels[r.track] = {
+                    time: old ? Math.min(old.time, r.time) : r.time,
+                    score: old ? Math.max(old.score, r.score) : r.score,
+                    stars: old ? Math.max(old.stars, r.stars) : r.stars,
+                    coins: old ? Math.max(old.coins, r.usdcCoins) : r.usdcCoins,
+                  }
                 }
-                if (r.won && r.isBest) next.bestTimes[r.track] = r.time
                 return next
               })
             },
           },
           s.settings,
           { carId: s.selectedCar, color: s.colors[s.selectedCar], upgrades: s.upgrades[s.selectedCar] },
-          s.bestTimes,
+          bestTimesOf(s.levels),
         )
       } catch (e) {
         setError(e instanceof Error ? e.message : 'WebGL is not available on this device.')
@@ -103,7 +111,7 @@ export function useGame() {
     const engine = engineRef.current
     if (!engine) return
     engine.setSettings(save.settings)
-    engine.setBestTimes(save.bestTimes)
+    engine.setBestTimes(bestTimesOf(save.levels))
     engine.setLoadout({
       carId: save.selectedCar,
       color: save.colors[save.selectedCar],
@@ -116,6 +124,9 @@ export function useGame() {
   const runRace = useCallback(async (track: TrackId) => {
     const engine = engineRef.current
     if (!engine) return
+    if (!isLevelUnlocked(saveRef.current.levels, levelById(track).level)) return
+    setSave((s) => (s.selectedTrack === track ? s : { ...s, selectedTrack: track }))
+    setUnlockedNext(null)
     // must run inside the tap that started the race so iOS can show its motion prompt
     if (saveRef.current.settings.steering === 'tilt') void engine.enableTilt()
     setResult(null)
@@ -199,12 +210,25 @@ export function useGame() {
     startRace: (track: TrackId) => {
       void runRace(track)
     },
+    nextLevel: () => {
+      const cur = levelById(saveRef.current.selectedTrack)
+      const next = nextLevelOf(cur)
+      if (next) void runRace(next.id)
+    },
+    toLevels: () => {
+      engineRef.current?.quitToMenu()
+      setResult(null)
+      setHud(null)
+      screenRef.current = 'levels'
+      setScreen('levels')
+    },
     save,
     screen,
     load,
     raceLoading,
     hud,
     result,
+    unlockedNext,
     error,
     go,
     unlockAudio,

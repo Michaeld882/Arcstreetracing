@@ -7,9 +7,9 @@ Built with [Arc Studio](https://studio.arc.io)
 ## Features
 
 - Third-person chase camera, landscape or portrait
-- Two roads: Arc City Run (neon city boulevard) and Mountain Highway
+- Eight levels with a progression system: later levels unlock after you finish the previous one, with more traffic, road works (cones, barriers, broken-down cars), tighter roads, sharper turns and higher speeds. Completed levels show stars, best time and best score, and can be replayed
 - Checkpoints that add time, a finish line, win and lose screens
-- Tilt steering with the phone's motion sensors, adjustable sensitivity and a calibration option (on-screen buttons and keyboard as fallback)
+- Smooth tilt steering with the phone's motion sensors: dead zone, adjustable sensitivity and a calibration option (on-screen buttons and keyboard as fallback)
 - Collectible USDC-style coins along the road (in-game collectibles only, no real value) with a coin counter
 - Nitro boost, nitro pickups, drifting and near-miss bonuses
 - Garage with three cars, eight paint colors and upgrades for Speed, Handling, Acceleration and Nitro
@@ -35,7 +35,7 @@ bun install
 bun run dev        # start the dev server
 bunx vite build    # production build
 bun run check      # lint and typecheck
-bun run test:sim   # headless race simulation smoke test
+bun run test:sim   # headless simulation: steering, barrier recovery, all 8 levels, unlock rules
 ```
 
 ### Environment variables

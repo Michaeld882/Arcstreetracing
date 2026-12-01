@@ -52,9 +52,13 @@ export function lampGeometry(): THREE.BufferGeometry {
   pole.translate(0, 4, 0)
   const arm = new THREE.BoxGeometry(0.12, 0.12, 2.6)
   arm.translate(0, 8, 1.3)
+  return mergeParts([tinted(pole, '#7d8593'), tinted(arm, '#7d8593')])
+}
+
+export function lampHeadGeometry(): THREE.BufferGeometry {
   const head = new THREE.BoxGeometry(0.5, 0.18, 0.9)
   head.translate(0, 7.92, 2.5)
-  return mergeParts([tinted(pole, '#7d8593'), tinted(arm, '#7d8593'), tinted(head, '#fff2c4')])
+  return mergeParts([tinted(head, '#ffffff')])
 }
 
 export function postGeometry(): THREE.BufferGeometry {

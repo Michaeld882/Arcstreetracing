@@ -19,112 +19,126 @@ const proxy = new Proxy(ctx, {
 
 const { createWorld } = await import('../src/game/world')
 const { RaceSession } = await import('../src/game/session')
-const { TRACKS, CARS, computeStats } = await import('../src/game/data')
+const { LEVEL_LIST, CARS, isLevelUnlocked } = await import('../src/game/data')
 const { Input } = await import('../src/game/input')
 const { AudioEngine } = await import('../src/game/audio')
-const { laneCenter } = await import('../src/game/physics')
+const { laneCenter, createPlayer, stepPlayer } = await import('../src/game/physics')
+const { computeStats } = await import('../src/game/data')
+const { makePoint } = await import('../src/game/track')
 
-for (const id of ['highway', 'mountain'] as const) {
-  const track = TRACKS[id]
-  const t0 = performance.now()
-  const world = await createWorld(track, 'high')
-  let meshes = 0
-  let tris = 0
-  world.scene.traverse((o) => {
-    const m = o as THREE.Mesh
-    if (m.isMesh) {
-      meshes++
-      const g = m.geometry
-      const n = (g.index ? g.index.count : g.attributes.position.count) / 3
-      tris += n * ((m as unknown as THREE.InstancedMesh).count ?? 1)
-    }
-  })
-  console.log(`${id}: built in ${(performance.now() - t0).toFixed(0)}ms, meshes=${meshes}, tris(all)=${Math.round(tris)}`)
+const car = CARS[0]
+const noUp = { speed: 0, handling: 0, accel: 0, nitro: 0 }
+const stats = computeStats(car, noUp)
+const dt = 1 / 60
+const pt = makePoint()
 
-  const input = new Input()
-  let result: unknown = null
-  let lastHud: { phase: string; progress: number; timeLeft: number } | null = null
-  const session = new RaceSession(world, {
-    audio: new AudioEngine(),
-    input,
-    events: {
-      onHud: (h) => (lastHud = h),
-      onResult: (r) => (result = r),
-      onGyro: () => {},
-    },
-    getSettings: () => ({ steering: 'buttons', tiltSensitivity: 1, tiltNeutral: 0, tiltInvert: false, sound: false, quality: 'high', units: 'kmh', vibration: false }),
-    getBest: () => null,
-  })
-  const car = CARS[0]
-  session.setCar(car, '#2f6bff', { speed: 0, handling: 0, accel: 0, nitro: 0 })
-  session.reset('race')
-  const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.4, 1500)
-  const priv = session as unknown as {
-    player: { s: number; d: number; v: number; vd: number; nitro: number; hitCooldown: number }
-    nearMisses: number
-    pickupsGot: number
-    coinsGot: number
+// ---- unit checks on the steering servo and barrier behaviour
+{
+  const track = LEVEL_LIST[0]
+  const { TrackPath } = await import('../src/game/track')
+  const path = new TrackPath(track)
+  const p = createPlayer(100)
+  p.v = 50
+  let maxStep = 0
+  let prev = 0
+  for (let i = 0; i < 90; i++) {
+    stepPlayer(p, { steer: i < 45 ? 1 : -1, brake: false, nitro: false, throttle: true }, stats, track, path, dt)
+    maxStep = Math.max(maxStep, Math.abs(p.steer - prev))
+    prev = p.steer
   }
-  let hits = 0
-  let prevCd = 0
-  let frames = 0
-  const dt = 1 / 60
-  const stats = computeStats(car, { speed: 0, handling: 0, accel: 0, nitro: 0 })
-  void stats
-  while (!result && frames < 60 * 240) {
-    const p = priv.player
-    // bot: choose clearest lane, brake for slow cars in same lane, use nitro when available
-    let bestLane = 0
-    let bestScore = -1
-    for (let lane = 0; lane < track.lanes; lane++) {
-      const cx = laneCenter(track, lane)
-      let clear = 200
-      for (const c of session.traffic.cars) {
-        if (!c.active || c.lane !== lane) continue
-        const gap = c.s - p.s
-        if (gap > -10 && gap < clear) clear = gap
+  console.log(`steer servo: max change per frame ${maxStep.toFixed(3)} (full flip 1 to -1 allowed)`)
+  if (maxStep > 0.12) throw new Error('steering changes too abruptly')
+
+  // hold full right into the barrier for 4 s, then let go: must come back and keep speed
+  const q = createPlayer(100)
+  q.v = 45
+  for (let i = 0; i < 240; i++) stepPlayer(q, { steer: 1, brake: false, nitro: false, throttle: true }, stats, track, path, dt)
+  const vAtWall = q.v
+  const half = (track.lanes * track.laneWidth) / 2
+  for (let i = 0; i < 120; i++) stepPlayer(q, { steer: 0, brake: false, nitro: false, throttle: true }, stats, track, path, dt)
+  console.log(`wall: v while pinned ${vAtWall.toFixed(1)}, after release d=${q.d.toFixed(2)} of +-${half.toFixed(1)}, v=${q.v.toFixed(1)}`)
+  if (vAtWall < 30 || Math.abs(q.d) > half - 1.0) throw new Error('car gets stuck on the barrier')
+}
+
+for (const track of LEVEL_LIST) {
+  for (const mode of ['pro', 'casual'] as const) {
+    const world = await createWorld(track, 'high')
+    const input = new Input()
+    let result: { won: boolean; time: number; stars: number; usdcCoins: number; usdcTotal: number; score: number } | null = null
+    const session = new RaceSession(world, {
+      audio: new AudioEngine(),
+      input,
+      events: { onHud: () => {}, onResult: (r) => (result = r), onGyro: () => {} },
+      getSettings: () => ({
+        steering: 'tilt', tiltSensitivity: 0.8, tiltNeutral: 0, tiltDeadzone: 3.5, tiltInvert: false,
+        sound: false, quality: 'high', units: 'kmh', vibration: false,
+      }),
+      getBest: () => null,
+    })
+    session.setCar(car, '#2f6bff', noUp)
+    session.reset('race')
+    const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.4, 1500)
+    const priv = session as unknown as {
+      player: { s: number; d: number; v: number; vd: number; nitro: number; hitCooldown: number }
+    }
+    let hits = 0
+    let prevCd = 0
+    let frames = 0
+    let stuck = 0
+    let lastS = 0
+    let maxStuck = 0
+    while (!result && frames < 60 * 400) {
+      const p = priv.player
+      let bestLane = 0
+      let bestScore = -1
+      for (let lane = 0; lane < track.lanes; lane++) {
+        const cx = laneCenter(track, lane)
+        const clear = session.traffic.laneClearance(cx, p.s, 200)
+        const score = clear + (Math.abs(cx - p.d) < track.laneWidth / 2 ? 30 : 0)
+        if (score > bestScore) {
+          bestScore = score
+          bestLane = lane
+        }
       }
-      const score = clear + (Math.abs(cx - p.d) < track.laneWidth / 2 ? 30 : 0)
-      if (score > bestScore) {
-        bestScore = score
-        bestLane = lane
-      }
+      const target = laneCenter(track, bestLane)
+      const lag = mode === 'casual' ? 0.28 : 0.4
+      input.analog = Math.max(-1, Math.min(1, (target - p.d) * lag - p.vd * 0.07))
+      const ownClear = session.traffic.laneClearance(p.d, p.s, 120)
+      world.path.at(p.s + 25, pt)
+      const sharp = Math.abs(pt.k) * p.v * p.v * track.centrifugal > (mode === 'casual' ? 6 : 9)
+      input.setButton('brake', (ownClear < 20 && p.v > 24) || (mode === 'casual' && sharp && p.v > 30))
+      input.setButton('nitro', mode === 'pro' && p.nitro > 30)
+      session.update(dt, cam, 720)
+      if (p.hitCooldown > 0.65 && prevCd <= 0.65) hits++
+      prevCd = p.hitCooldown
+      // stuck detector: no forward progress for > 1.5 s
+      if (session.phase === 'racing' && p.s - lastS < 0.05) stuck++
+      else stuck = 0
+      lastS = p.s
+      maxStuck = Math.max(maxStuck, stuck)
+      frames++
     }
-    const target = laneCenter(track, bestLane)
-    const steer = Math.max(-1, Math.min(1, (target - p.d) * 0.5 - p.vd * 0.08))
-    input.setButton('left', steer < -0.2)
-    input.setButton('right', steer > 0.2)
-    const sess = session as unknown as { traffic: { cars: { active: boolean; lane: number; s: number; v: number }[] } }
-    let ownGap = 999
-    for (const c of sess.traffic.cars) {
-      if (c.active && Math.abs(laneCenter(track, c.lane) - p.d) < 2.2 && c.s > p.s) ownGap = Math.min(ownGap, c.s - p.s)
-    }
-    input.setButton('brake', ownGap < 18 && p.v > 22)
-    input.setButton('nitro', p.nitro > 30)
-    if (process.env.IDLE) {
-      input.setButton('left', false)
-      input.setButton('right', false)
-      input.setButton('brake', false)
-      input.setButton('nitro', false)
-    }
-    if (frames === 600 && process.env.PAUSE) {
-      session.setPaused(true)
-      const before = priv.player.s
-      for (let i = 0; i < 120; i++) session.update(dt, cam, 720)
-      if (priv.player.s !== before) throw new Error('moved while paused')
-      session.setPaused(false)
-      console.log('pause ok, phase', session.phase)
-    }
-    session.update(dt, cam, 720)
-    if (p.hitCooldown > 0.65 && prevCd <= 0.65) hits++
-    prevCd = p.hitCooldown
-    frames++
-    if (frames % 600 === 0) {
-      const h = lastHud as unknown as { phase: string; progress: number; timeLeft: number; speed: number } | null
-      console.log(`  t=${(frames / 60).toFixed(0)}s phase=${h?.phase} progress=${((h?.progress ?? 0) * 100).toFixed(0)}% left=${h?.timeLeft.toFixed(0)} v=${p.v.toFixed(0)}`)
-    }
+    const r = result as { won: boolean; time: number; stars: number; usdcCoins: number; usdcTotal: number; score: number } | null
+    console.log(
+      `L${track.level} ${track.name.padEnd(24)} ${mode.padEnd(6)} ${r?.won ? 'WIN ' : 'LOSE'} t=${(r?.time ?? 0).toFixed(1)}s stars=${r?.stars} coins=${r?.usdcCoins}/${r?.usdcTotal} traffic=${track.trafficCount} obst=${session.traffic.obstacles.length} hits=${hits} maxStuck=${(maxStuck / 60).toFixed(1)}s`,
+    )
+    if (maxStuck > 90) throw new Error(`car stuck on level ${track.level}`)
+    if (!r) throw new Error('race did not finish')
+    if (mode === 'pro' && !r.won) throw new Error(`pro bot lost level ${track.level}`)
+    session.dispose()
+    world.dispose()
   }
-  console.log(`${id} result:`, JSON.stringify(result), `hits=${hits} near=${priv.nearMisses} pickups=${priv.pickupsGot} coins=${priv.coinsGot}/${session.coins.total}`)
-  if (Number.isNaN(priv.player.s) || Number.isNaN(priv.player.d)) throw new Error('NaN in player state')
+}
+
+// ---- unlock rules
+{
+  const done: Record<string, boolean> = {}
+  const ok1 = isLevelUnlocked(done, 1)
+  const ok2 = isLevelUnlocked(done, 2)
+  done.level1 = true
+  const ok2b = isLevelUnlocked(done, 2)
+  const ok3 = isLevelUnlocked(done, 3)
+  console.log(`unlock: L1=${ok1} L2(before)=${ok2} L2(after clearing L1)=${ok2b} L3=${ok3}`)
+  if (!ok1 || ok2 || !ok2b || ok3) throw new Error('unlock rules broken')
 }
 console.log('OK')

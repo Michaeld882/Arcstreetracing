@@ -12,7 +12,18 @@ const o = (off: number, dy: number, hex: string): Off => ({ off, dy, color: rgb(
 const GRAVEL = '#7a736a'
 
 export function terrainProfile(track: TrackDef): { left: Off[]; right: Off[] } {
-  if (track.id === 'highway') {
+  if (track.env === 'highway') {
+    const side = [
+      o(0, 0, GRAVEL),
+      o(2.6, -0.08, GRAVEL),
+      o(3.6, -0.12, '#63ad3a'),
+      o(35, -0.5, '#5aa23a'),
+      o(80, -1.4, '#52963a'),
+      o(150, -2.6, '#4b8837'),
+    ]
+    return { left: side, right: side }
+  }
+  if (track.env === 'city') {
     const side = [
       o(0, 0, '#8d8aa0'),
       o(2.6, -0.08, '#8d8aa0'),

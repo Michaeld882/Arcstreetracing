@@ -4,9 +4,9 @@ import { Hud } from '@/components/Hud'
 import { AboutScreen, HowToPlayScreen, SettingsScreen } from '@/components/InfoScreens'
 import { MainMenu } from '@/components/MainMenu'
 import { LoadingScreen, PauseMenu, ResultScreen } from '@/components/Overlays'
-import { TrackSelect } from '@/components/TrackSelect'
+import { LevelSelect } from '@/components/LevelSelect'
 import { Btn } from '@/components/ui'
-import { TRACKS } from '@/game/data'
+import { levelById, nextLevelOf } from '@/game/data'
 import { useGame } from '@/game/useGame'
 
 export default function App() {
@@ -21,7 +21,7 @@ export default function App() {
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" />
 
       {screen === 'menu' && <MainMenu save={save} go={g.go} />}
-      {screen === 'tracks' && <TrackSelect save={save} go={g.go} selectTrack={g.selectTrack} start={g.startRace} />}
+      {screen === 'levels' && <LevelSelect save={save} go={g.go} selectTrack={g.selectTrack} start={g.startRace} />}
       {screen === 'garage' && (
         <Garage save={save} go={g.go} selectCar={g.selectCar} setColor={g.setColor} buyUpgrade={g.buyUpgrade} />
       )}
@@ -43,11 +43,20 @@ export default function App() {
       )}
       {racing && hud?.phase === 'paused' && <PauseMenu onResume={g.resume} onRestart={g.restart} onMenu={g.toMenu} onCalibrate={tiltActive ? g.calibrate : null} />}
       {racing && result && (
-        <ResultScreen result={result} units={save.settings.units} onRestart={g.restart} onMenu={g.toMenu} />
+        <ResultScreen
+          result={result}
+          units={save.settings.units}
+          nextName={nextLevelOf(levelById(result.track))?.name ?? null}
+          unlockedNext={g.unlockedNext !== null}
+          onNext={g.nextLevel}
+          onRestart={g.restart}
+          onLevels={g.toLevels}
+          onMenu={g.toMenu}
+        />
       )}
 
       {g.raceLoading && (
-        <LoadingScreen title={TRACKS[save.selectedTrack].name} progress={g.raceLoading.progress} label={g.raceLoading.label} />
+        <LoadingScreen title={levelById(save.selectedTrack).name} progress={g.raceLoading.progress} label={g.raceLoading.label} />
       )}
       {screen === 'loading' && !g.error && <LoadingScreen progress={g.load.progress} label={g.load.label} />}
 

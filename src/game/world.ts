@@ -53,7 +53,7 @@ export async function createWorld(
   scene.fog = new THREE.Fog(fogColor, track.fogNear, track.fogFar)
 
   // sky
-  const skyTex = keep(makeSkyTexture(track.sky.top, track.sky.mid, track.sky.horizon))
+  const skyTex = keep(makeSkyTexture(track.sky.top, track.sky.mid, track.sky.horizon, track.night))
   const sky = new THREE.Mesh(
     keep(new THREE.SphereGeometry(1000, 16, 12)),
     keep(new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false })),
@@ -63,7 +63,15 @@ export async function createWorld(
   scene.add(sky)
 
   const sunDir = new THREE.Vector3(...track.sun.dir).normalize()
-  const glowTex = keep(makeSunGlow(track.id === 'highway' ? 'rgba(255,170,200,0.9)' : 'rgba(255,245,215,0.8)'))
+  const glowTex = keep(makeSunGlow(
+        track.night
+          ? 'rgba(170,190,255,0.85)'
+          : track.env === 'city'
+            ? 'rgba(255,170,200,0.9)'
+            : track.env === 'highway'
+              ? 'rgba(255,200,130,0.9)'
+              : 'rgba(255,245,215,0.8)',
+      ))
   const sunGlow = new THREE.Sprite(
     keep(
       new THREE.SpriteMaterial({
@@ -72,11 +80,11 @@ export async function createWorld(
         depthWrite: false,
         fog: false,
         transparent: true,
-        opacity: track.id === 'highway' ? 1 : 0.7,
+        opacity: track.env === 'mountain' ? 0.7 : 1,
       }),
     ),
   )
-  sunGlow.scale.setScalar(track.id === 'highway' ? 520 : 300)
+  sunGlow.scale.setScalar(track.night ? 240 : track.env === 'mountain' ? 300 : 520)
   sunGlow.renderOrder = -2
   scene.add(sunGlow)
 
@@ -92,7 +100,7 @@ export async function createWorld(
   // distant floor
   const floor = new THREE.Mesh(
     keep(new THREE.PlaneGeometry(4000, 4000)),
-    keep(new THREE.MeshLambertMaterial({ color: track.id === 'highway' ? '#3c3a56' : '#2d5a49' })),
+    keep(new THREE.MeshLambertMaterial({ color: track.env === 'city' ? '#3c3a56' : track.env === 'highway' ? (track.night ? '#1f3326' : '#4b8837') : '#2d5a49' })),
   )
   floor.rotation.x = -Math.PI / 2
   scene.add(floor)
@@ -106,7 +114,7 @@ export async function createWorld(
   const rng = mulberry32(track.seed)
 
   // road surface, ground, guard rails
-  const asphalt = keep(makeAsphalt(track.lanes, track.id === 'highway' ? '#f2f4f8' : '#ffd23a'))
+  const asphalt = keep(makeAsphalt(track.lanes, track.env === 'mountain' ? '#ffd23a' : '#f2f4f8'))
   asphalt.repeat.set(1, 1)
   const roadMat = keep(new THREE.MeshLambertMaterial({ map: asphalt }))
   const groundMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true }))
@@ -175,7 +183,7 @@ export async function createWorld(
     sky.position.copy(cam.position)
     tmp.copy(sunDir).multiplyScalar(900).add(cam.position)
     sunGlow.position.copy(tmp)
-    floor.position.set(cam.position.x, pathY + (track.id === 'highway' ? -2.8 : -120), cam.position.z)
+    floor.position.set(cam.position.x, pathY + (track.env === 'mountain' ? -120 : -2.8), cam.position.z)
   }
 
   return {

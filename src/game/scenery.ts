@@ -5,6 +5,7 @@ import {
   buildingGeometry,
   hillGeometry,
   lampGeometry,
+  lampHeadGeometry,
   makeBillboard,
   makeGantry,
   makeGate,
@@ -35,7 +36,9 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
   const { track, path, index, half, rng, root, quality } = ctx
   const dens = quality === 'low' ? 0.55 : 1
   const total = track.length + 450
-  const hw = track.id === 'highway'
+  const env = track.env
+  const hw = env !== 'mountain'
+  const city = env === 'city'
   const tmp = makePoint()
   const loc = (s: number, lat: number) => {
     path.at(s, tmp)
@@ -48,14 +51,15 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
   const rocks = new Batcher(keep(rockGeometry()), flatMat)
   const posts = new Batcher(keep(postGeometry()), flatMat)
   const lamps = new Batcher(keep(lampGeometry()), flatMat)
+  const lampHeads = new Batcher(keep(lampHeadGeometry()), keep(new THREE.MeshBasicMaterial({ color: '#ffe9a8' })))
   const peaks = new Batcher(keep(bigMountainGeometry()), flatMat, 600)
   const hills = new Batcher(keep(hillGeometry()), flatMat, 600)
 
   // ---- trees
-  const step = (hw ? 16 : 6) / dens
+  const step = (city ? 16 : env === 'highway' ? 7 : 6) / dens
   for (let s = 24; s < total; s += step + rng() * 7) {
     for (const side of [-1, 1]) {
-      const off = hw ? 6 + rng() * 22 : side < 0 ? 5 + rng() * 90 : 5 + rng() * 65
+      const off = city ? 6 + rng() * 22 : env === 'highway' ? 8 + rng() * 55 : side < 0 ? 5 + rng() * 90 : 5 + rng() * 65
       const lat = side * (half + off)
       const p = loc(s, lat)
       if (!index.isClear(p.x, p.z, half + 5)) continue
@@ -91,17 +95,19 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
     }
   }
   if (hw) {
-    for (let s = 40; s < total; s += 60) {
+    for (let s = 40; s < total; s += city ? 60 : 90) {
       for (const side of [-1, 1]) {
         const p = loc(s, side * (half + 1.6))
-        lamps.add(s, p.x, p.y, p.z, p.h + (side < 0 ? Math.PI / 2 : -Math.PI / 2), 1)
+        const yaw = p.h + (side < 0 ? Math.PI / 2 : -Math.PI / 2)
+        lamps.add(s, p.x, p.y, p.z, yaw, 1)
+        lampHeads.add(s, p.x, p.y, p.z, yaw, 1)
       }
     }
   }
   progress(0.45)
   await yieldFrame()
 
-  // ---- city blocks along the boulevard
+  // ---- city blocks along the boulevard (a few distant towers on highways)
   if (hw) {
     const win = makeWindowsPair()
     keep(win.map)
@@ -111,7 +117,7 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
         map: win.map,
         emissive: '#ffffff',
         emissiveMap: win.emissive,
-        emissiveIntensity: 0.85,
+        emissiveIntensity: track.night ? 1.1 : city ? 0.5 : 0.3,
       }),
     )
     const dims: [number, number, number][] = [
@@ -122,11 +128,11 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
       [18, 48, 30],
     ]
     const batchers = dims.map(([w, h, d]) => new Batcher(keep(buildingGeometry(w, h, d)), bMat, 500))
-    for (let s = 30; s < total; s += (20 + rng() * 16) / dens) {
+    for (let s = 30; s < total; s += (city ? 20 + rng() * 16 : 110 + rng() * 90) / dens) {
       for (const side of [-1, 1]) {
-        const lat = side * (half + 16 + rng() * 60)
+        const lat = side * (half + (city ? 16 + rng() * 60 : 70 + rng() * 130))
         const p = loc(s, lat)
-        if (!index.isClear(p.x, p.z, half + 17)) continue
+        if (!index.isClear(p.x, p.z, half + (city ? 17 : 60))) continue
         const col = new THREE.Color().setHSL(0.62 + rng() * 0.16, 0.3, 0.62 + rng() * 0.3)
         batchers[Math.floor(rng() * batchers.length)].add(s, p.x, p.y - 2.5, p.z, p.h, 0.85 + rng() * 0.3, col)
       }
@@ -140,7 +146,7 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
     const bannerMat = keep(new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide }))
     const banners = new Batcher(bannerGeo, bannerMat, 400)
     const poles = new Batcher(keep(tallPoleGeometry()), flatMat, 400)
-    for (let s = 70; s < track.length + 200; s += 120 / dens) {
+    for (let s = 70; s < track.length + 200; s += (city ? 120 : 280) / dens) {
       for (const side of [-1, 1]) {
         const p = loc(s, side * (half + 2.3))
         poles.add(s, p.x, p.y, p.z, p.h, 1)
@@ -175,7 +181,7 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
       }
     }
   }
-  for (const b of [pine, round, rocks, posts, lamps, peaks, hills]) b.build(root)
+  for (const b of [pine, round, rocks, posts, lamps, lampHeads, peaks, hills]) b.build(root)
   progress(0.7)
   await yieldFrame()
 
@@ -188,7 +194,8 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
     [wide, 18, 4.5],
     [tag, 12, 6],
   ]
-  const bbS = hw ? [420, 1050, 1700, 2350, 2900, 3500, 4150, 4700] : [500, 1300, 2000, 2800, 3500]
+  const bbS: number[] = []
+  for (let s = 420; s < track.length - 150; s += (hw ? 560 : 780) + rng() * 120) bbS.push(s)
   bbS.forEach((s, i) => {
     const side = i % 2 === 0 ? 1 : -1
     const [tex, w, h] = kinds[i % kinds.length]
@@ -202,7 +209,8 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
   })
 
   const gantryTex = keep(makeGantrySign())
-  const gantryS = hw ? [800, 1900, 3000, 4100] : [1600, 3300]
+  const gantryS: number[] = []
+  for (let s = 800; s < track.length - 200; s += hw ? 1100 : 1700) gantryS.push(s)
   for (const s of gantryS) {
     const p = loc(s, 0)
     const g = makeGantry(gantryTex, half * 2)
@@ -211,10 +219,11 @@ export async function populateScenery(ctx: WorldCtx, keep: Keep, progress: (p: n
     root.add(g)
   }
 
-  const limits = hw ? ['120', '100', '120', '100', '120'] : ['50', '40', '50', '40', '30']
+  const limitSet = env === 'highway' ? ['120', '100'] : env === 'city' ? ['60', '50'] : ['50', '40', '30']
+  const limits: string[] = []
+  for (let s = 300; s < track.length; s += 800) limits.push(limitSet[limits.length % limitSet.length])
   limits.forEach((txt, i) => {
     const s = 300 + i * 800
-    if (s > track.length) return
     const p = loc(s, half + 2.4)
     const g = makeSignPost(keep(makeSpeedSign(txt)), 1.8)
     g.position.set(p.x, p.y, p.z)

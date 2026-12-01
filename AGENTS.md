@@ -52,3 +52,6 @@ bun run dev
 - `bun run test:sim` runs a headless bot through both roads.
 - Tilt steering: `src/game/gyro.ts` (roll relative to the screen, so landscape and portrait both work). iOS needs the motion permission requested inside a tap (`enableTilt` is called when a race starts and from Settings). Calibration and sensitivity live in `Settings`.
 - USDC coins: `src/game/coins.ts` (instanced, decorative only, never implies real value). Coin art is drawn in `src/game/textures.ts` and `UsdcCoin` in `src/components/ui.tsx`.
+- Levels: `LEVEL_LIST` in `src/game/data.ts` (8 levels built by `makeLevel`; env = highway | city | mountain, plus a theme for sky/lighting). Progress is `SaveData.levels` (best time, score, stars, coins); a level unlocks when the previous one is completed (`isLevelUnlocked`). Save key is `arc-street-racing:v2` (v1 is migrated for cars, colors, upgrades, credits and settings).
+- Driving: `src/game/physics.ts` (steering servo with rate limit, eased accel/brake/boost, barrier guidance, `kick` for collision slides). Tilt: `src/game/gyro.ts` (time-based filter, dead zone, response curve). Collisions and obstacles: `src/game/traffic.ts`.
+- Only the menu backdrop level and the level being played stay loaded (see `Engine.ensureSession`). The engine lowers render resolution automatically when frames run long.

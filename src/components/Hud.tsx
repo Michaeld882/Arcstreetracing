@@ -20,7 +20,7 @@ export function Hud({ hud, units, tilt, onPause }: { hud: HudState; units: Speed
       {/* top row */}
       <div className="safe-pad absolute inset-x-0 top-0 flex items-start justify-between gap-3">
         <div className="glass flex flex-col rounded-2xl px-3.5 py-2">
-          <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/60">Time left</span>
+          <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/60">Level {hud.level} · Time left</span>
           <span
             className={`font-display text-[34px] font-bold leading-none tabular-nums tracking-[-0.03em] ${
               hud.lowTime ? 'low-time text-rose-400' : ''
@@ -70,12 +70,20 @@ export function Hud({ hud, units, tilt, onPause }: { hud: HudState; units: Speed
 
       {/* USDC coin counter (in-game collectible) */}
       <div className="safe-pad absolute right-0 top-[64px] landscape:top-[66px]">
-        <div className="glass flex items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5" aria-label="USDC coins collected">
+        <div className="glass relative flex items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5" aria-label="USDC coins collected">
           <span key={hud.coins} className={hud.coins > 0 ? 'coin-bump flex' : 'flex'}>
             <UsdcCoin size={28} />
           </span>
           <span className="font-display text-lg font-bold tabular-nums leading-none">{hud.coins}</span>
           <span className="text-[11px] font-semibold tabular-nums text-white/55">/ {hud.coinsTotal}</span>
+          {hud.coins > 0 && (
+            <span
+              key={hud.coins}
+              className="coin-plus pointer-events-none absolute -bottom-1 right-3 font-display text-sm font-bold text-[#b9c8ff]"
+            >
+              +{hud.coinGain}
+            </span>
+          )}
         </div>
       </div>
 
