@@ -3,7 +3,7 @@ import { formatClock, formatTime, toDisplaySpeed, unitLabel } from '@/game/forma
 import type { HudState, SpeedUnit } from '@/game/types'
 import { UsdcCoin } from './ui'
 
-export function Hud({ hud, units, tilt, onPause }: { hud: HudState; units: SpeedUnit; tilt: boolean; onPause: () => void }) {
+export function Hud({ hud, units, onPause }: { hud: HudState; units: SpeedUnit; onPause: () => void }) {
   const speed = toDisplaySpeed(hud.speed, units)
   const kmDone = (hud.distance / 1000).toFixed(2)
   const kmTotal = (hud.totalDistance / 1000).toFixed(1)
@@ -113,29 +113,24 @@ export function Hud({ hud, units, tilt, onPause }: { hud: HudState; units: Speed
         </div>
       )}
 
-      {/* speed and nitro */}
-      <div className="absolute inset-x-0 bottom-[44px] flex flex-col items-center gap-1 portrait:bottom-[176px]">
+      {/* speed: above the brake button */}
+      <div className="absolute bottom-[116px] left-[max(env(safe-area-inset-left),14px)] flex flex-col items-start gap-1">
         {hud.drifting && (
           <span className="rounded-full bg-amber-300 px-3 py-0.5 font-display text-xs font-bold uppercase tracking-[0.16em] text-amber-950">
             Drift +nitro
           </span>
         )}
         <div className="flex items-baseline gap-1.5">
-          <span className="font-display text-[56px] font-bold leading-none tabular-nums tracking-[-0.04em] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]">
+          <span className="font-display text-[52px] font-bold leading-none tabular-nums tracking-[-0.04em] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]">
             {speed}
           </span>
           <span className="text-xs font-bold uppercase tracking-[0.14em] text-white/70">{unitLabel(units)}</span>
         </div>
-        {tilt && (
-          <div className="relative h-1.5 w-[140px] rounded-full bg-white/15" aria-hidden="true">
-            <span className="absolute left-1/2 top-1/2 h-3 w-px -translate-y-1/2 bg-white/50" />
-            <span
-              className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#b79dff] shadow-[0_0_10px_rgba(160,140,255,0.9)]"
-              style={{ left: `${50 + hud.steer * 50}%` }}
-            />
-          </div>
-        )}
-        <div className="glass flex w-[190px] items-center gap-2 rounded-full px-2.5 py-1.5">
+      </div>
+
+      {/* nitro tank: above the nitro button */}
+      <div className="absolute bottom-[124px] right-[max(env(safe-area-inset-right),14px)]">
+        <div className="glass flex w-[132px] items-center gap-2 rounded-full px-2.5 py-1.5">
           <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-arc-300">Nitro</span>
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/15">
             <div

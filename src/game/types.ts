@@ -5,15 +5,9 @@ export type Upgrades = Record<UpgradeKey, number>
 export type Quality = 'low' | 'high'
 export type SpeedUnit = 'kmh' | 'mph'
 
-export type GyroStatus = 'idle' | 'waiting' | 'active' | 'denied' | 'unavailable'
-export type SteeringMode = 'tilt' | 'buttons'
 
 export interface Settings {
-  steering: SteeringMode
-  tiltSensitivity: number // 0.5 .. 2
-  tiltNeutral: number // degrees, calibrated neutral roll
-  tiltDeadzone: number // degrees around neutral that do nothing
-  tiltInvert: boolean
+  steerSensitivity: number // 0.6 .. 1.4, how far the car steers for a given wheel turn
   sound: boolean
   quality: Quality
   units: SpeedUnit
@@ -91,5 +85,4 @@ export interface RaceResult {
 export interface EngineEvents {
   onHud: (hud: HudState) => void
   onResult: (result: RaceResult) => void
-  onGyro: (status: GyroStatus) => void
 }

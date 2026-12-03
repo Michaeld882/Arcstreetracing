@@ -135,8 +135,8 @@ export function stepPlayer(
 
   // --- lateral: target speed from steering, limited by a lateral acceleration
   const speedFactor = clamp(p.v / 14, 0, 1)
-  const highSpeed = 1 - 0.3 * clamp((p.v - 30) / 45, 0, 1)
-  const wanted = p.steer * stats.handling * speedFactor * highSpeed * (1 + 0.4 * p.driftAmt)
+  const highSpeed = 1 - 0.38 * clamp((p.v - 30) / 45, 0, 1)
+  const wanted = p.steer * stats.handling * 0.9 * speedFactor * highSpeed * (1 + 0.4 * p.driftAmt)
   const resp = (9 + stats.handling * 0.3) * (1 - p.driftAmt) + 3.2 * p.driftAmt
   const maxAcc = (26 + stats.handling * 1.2) * (1 - 0.35 * p.driftAmt)
   const dv = clamp((wanted - p.vd) * ease(resp, dt), -maxAcc * dt, maxAcc * dt)

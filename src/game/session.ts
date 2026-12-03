@@ -428,7 +428,7 @@ export class RaceSession {
   private runHints() {
     if (this.track.level !== 1) return
     const hints: [number, string][] = [
-      [30, 'Tilt your phone to steer'],
+      [40, 'Drag the wheel left or right to steer'],
       [170, 'Drive through the USDC coins'],
       [520, 'Hold Nitro for a speed boost'],
       [1100, 'Brake and steer to drift'],

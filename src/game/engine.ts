@@ -4,11 +4,10 @@ import { AudioEngine } from './audio'
 import { setCarEnvironment } from './cars'
 import { getCar, TRACKS } from './data'
 import { GarageScene } from './garageScene'
-import { Gyro } from './gyro'
 import { Input } from './input'
 import { RaceSession } from './session'
 import { createWorld, yieldFrame } from './world'
-import type { CarId, EngineEvents, GyroStatus, Quality, Settings, TrackId, Upgrades } from './types'
+import type { CarId, EngineEvents, Quality, Settings, TrackId, Upgrades } from './types'
 
 export interface Loadout {
   carId: CarId
@@ -31,7 +30,6 @@ interface CachedSession {
 export class Engine {
   readonly input = new Input()
   readonly audio = new AudioEngine()
-  readonly gyro = new Gyro()
   private renderer: THREE.WebGLRenderer
   private camera = new THREE.PerspectiveCamera(60, 1, 0.4, 1500)
   private garage: GarageScene
@@ -79,8 +77,6 @@ export class Engine {
     pmrem.dispose()
 
     this.garage = new GarageScene()
-    this.gyro.onStatus = (st) => this.events.onGyro(st)
-    this.applyGyroSettings()
     this.input.attach()
     this.audio.setEnabled(settings.sound)
     this.input.onPauseKey = () => {
@@ -112,7 +108,6 @@ export class Engine {
     cancelAnimationFrame(this.raf)
     document.removeEventListener('visibilitychange', this.onVisibility)
     this.input.detach()
-    this.gyro.disable()
     this.audio.stopEngine()
     this.sessions.forEach((c) => {
       c.session.dispose()
@@ -133,29 +128,23 @@ export class Engine {
     const qualityChanged = s.quality !== this.settings.quality
     this.settings = s
     this.audio.setEnabled(s.sound)
-    this.applyGyroSettings()
     if (qualityChanged) this.applyPixelRatio()
   }
 
-  private applyGyroSettings() {
-    this.gyro.sensitivity = this.settings.tiltSensitivity
-    this.gyro.neutral = this.settings.tiltNeutral
-    this.gyro.deadzone = this.settings.tiltDeadzone
-    this.gyro.invert = this.settings.tiltInvert
+  /** Steering from the on-screen wheel, -1 (left) to 1 (right). */
+  setSteer(value: number) {
+    this.input.analog = Math.max(-1, Math.min(1, value))
   }
 
-  /** Ask for motion access. Call directly from a tap handler. */
-  enableTilt(): Promise<GyroStatus> {
-    return this.gyro.enable()
-  }
-
-  /** Use the current phone position as the neutral steering position. */
-  calibrateTilt(): number | null {
-    return this.gyro.calibrate()
-  }
-
-  getTilt(): { angle: number; steer: number } {
-    return { angle: this.gyro.angle, steer: this.gyro.steer }
+  /** In a race the view is shifted up a little so the steering wheel does not cover the car. */
+  private applyViewOffset() {
+    if (this.mode === 'race') {
+      const shift = this.width >= this.height ? 0.16 : 0.1
+      this.camera.setViewOffset(this.width, this.height, 0, this.height * shift, this.width, this.height)
+    } else {
+      this.camera.clearViewOffset()
+    }
+    this.camera.updateProjectionMatrix()
   }
 
   setBestTimes(b: Partial<Record<TrackId, number>>) {
@@ -197,7 +186,7 @@ export class Engine {
     this.height = Math.max(1, Math.floor(h))
     this.renderer.setSize(this.width, this.height, false)
     this.camera.aspect = this.width / this.height
-    this.camera.updateProjectionMatrix()
+    this.applyViewOffset()
   }
 
   // ---------------------------------------------------------------- scenes
@@ -246,6 +235,7 @@ export class Engine {
 
   showMenu() {
     this.mode = 'menu'
+    this.applyViewOffset()
     this.audio.stopEngine()
     const c = this.sessions.get(MENU_LEVEL)
     if (!c) return
@@ -266,6 +256,7 @@ export class Engine {
     this.active = id
     this.applyLoadout(entry)
     this.mode = 'race'
+    this.applyViewOffset()
     entry.session.reset('race')
     this.audio.unlock()
     onProgress(1, 'Ready')
@@ -332,7 +323,6 @@ export class Engine {
     const dt = Math.min(0.05, Math.max(0.0005, raw / 1000))
     this.last = t
     this.adaptResolution(raw, dt)
-    this.input.analog = this.settings.steering === 'tilt' ? this.gyro.steer : 0
     if (this.mode === 'garage') {
       this.garage.update(dt, this.width, this.height)
       this.renderer.render(this.garage.scene, this.garage.camera)

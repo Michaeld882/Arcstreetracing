@@ -32,6 +32,27 @@ const stats = computeStats(car, noUp)
 const dt = 1 / 60
 const pt = makePoint()
 
+// ---- steering wheel mapping and release behaviour
+{
+  const { wheelToSteer } = await import('../src/components/SteeringWheel')
+  const vals = [0, 10, 30, 60, 90, 120].map((a) => wheelToSteer(a, 1))
+  console.log('wheel angle 0,10,30,60,90,120 ->', vals.map((v) => v.toFixed(2)).join(' '))
+  for (let i = 1; i < vals.length; i++) if (vals[i] < vals[i - 1]) throw new Error('wheel mapping not monotonic')
+  if (wheelToSteer(-60, 1) !== -wheelToSteer(60, 1)) throw new Error('wheel mapping not symmetric')
+  if (vals[1] > 0.12 || vals[5] < 0.99) throw new Error('wheel mapping range off')
+  // spring return, same constants as the component
+  let angle = 100
+  let vel = 0
+  let t = 0
+  while (t < 2 && !(Math.abs(angle) < 0.4 && Math.abs(vel) < 6)) {
+    vel += (-180 * angle - 25 * vel) * dt
+    angle += vel * dt
+    t += dt
+  }
+  console.log(`wheel returns to centre in ${t.toFixed(2)}s`)
+  if (t >= 1) throw new Error('wheel too slow to recentre')
+}
+
 // ---- unit checks on the steering servo and barrier behaviour
 {
   const track = LEVEL_LIST[0]
@@ -68,9 +89,9 @@ for (const track of LEVEL_LIST) {
     const session = new RaceSession(world, {
       audio: new AudioEngine(),
       input,
-      events: { onHud: () => {}, onResult: (r) => (result = r), onGyro: () => {} },
+      events: { onHud: () => {}, onResult: (r) => (result = r) },
       getSettings: () => ({
-        steering: 'tilt', tiltSensitivity: 0.8, tiltNeutral: 0, tiltDeadzone: 3.5, tiltInvert: false,
+        steerSensitivity: 1,
         sound: false, quality: 'high', units: 'kmh', vibration: false,
       }),
       getBest: () => null,

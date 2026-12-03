@@ -14,7 +14,6 @@ export default function App() {
   const { screen, hud, result, save } = g
   const racing = screen === 'race' && !g.raceLoading
   const driving = hud?.phase === 'racing' || hud?.phase === 'countdown'
-  const tiltActive = save.settings.steering === 'tilt' && g.gyroStatus === 'active'
 
   return (
     <div ref={stageRef} className="fixed inset-0 overflow-hidden bg-[#0b1530]" onPointerDown={g.unlockAudio}>
@@ -25,23 +24,20 @@ export default function App() {
       {screen === 'garage' && (
         <Garage save={save} go={g.go} selectCar={g.selectCar} setColor={g.setColor} buyUpgrade={g.buyUpgrade} />
       )}
-      {screen === 'settings' && <SettingsScreen
-          settings={save.settings}
-          update={g.updateSettings}
-          go={g.go}
-          gyroStatus={g.gyroStatus}
-          enableTilt={g.enableTilt}
-          calibrate={g.calibrate}
-          getTilt={g.getTilt}
-        />}
+      {screen === 'settings' && <SettingsScreen settings={save.settings} update={g.updateSettings} go={g.go} />}
       {screen === 'howto' && <HowToPlayScreen go={g.go} />}
       {screen === 'about' && <AboutScreen go={g.go} />}
 
-      {racing && hud && <Hud hud={hud} units={save.settings.units} tilt={tiltActive} onPause={g.pause} />}
+      {racing && hud && <Hud hud={hud} units={save.settings.units} onPause={g.pause} />}
       {racing && driving && hud && (
-        <Controls setControl={g.setControl} showSteer={!tiltActive} nitroReady={hud.nitro > 0.05} boosting={hud.boosting} />
+        <Controls
+          setControl={g.setControl}
+          setSteer={g.setSteer}
+          sensitivity={save.settings.steerSensitivity}
+          showTutorial={hud.level === 1 && hud.elapsed < 10}
+          nitroReady={hud.nitro > 0.05} boosting={hud.boosting} />
       )}
-      {racing && hud?.phase === 'paused' && <PauseMenu onResume={g.resume} onRestart={g.restart} onMenu={g.toMenu} onCalibrate={tiltActive ? g.calibrate : null} />}
+      {racing && hud?.phase === 'paused' && <PauseMenu onResume={g.resume} onRestart={g.restart} onMenu={g.toMenu} />}
       {racing && result && (
         <ResultScreen
           result={result}

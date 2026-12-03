@@ -5,7 +5,7 @@ export class Input {
   private buttons: Record<ControlName, boolean> = { left: false, right: false, brake: false, nitro: false }
   private keys: Record<ControlName, boolean> = { left: false, right: false, brake: false, nitro: false }
   onPauseKey: (() => void) | null = null
-  /** Analog steering from tilt, -1..1. Buttons and keys override it while pressed. */
+  /** Analog steering from the on-screen wheel, -1..1. Keyboard keys override it while pressed. */
   analog = 0
 
   get steer(): number {
@@ -30,6 +30,7 @@ export class Input {
   }
 
   releaseAll() {
+    this.analog = 0
     for (const k of Object.keys(this.buttons) as ControlName[]) {
       this.buttons[k] = false
       this.keys[k] = false

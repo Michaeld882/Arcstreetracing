@@ -1,8 +1,8 @@
-import { ArrowLeftRight, Coins, Crosshair, Flag, Gauge, Octagon, Smartphone, Timer, Zap } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import type { GyroStatus, Settings } from '@/game/types'
+import { Coins, Flag, Gauge, Octagon, Timer, Zap } from 'lucide-react'
+import type { ReactNode } from 'react'
+import type { Settings } from '@/game/types'
 import type { Screen } from '@/game/useGame'
-import { ArcMark, Btn, BuiltOnArc, Panel, Segmented, Slider, TopBar, UsdcCoin } from './ui'
+import { ArcMark, BuiltOnArc, Panel, Segmented, Slider, TopBar, UsdcCoin } from './ui'
 
 function Shell({ title, go, children }: { title: string; go: (s: Screen) => void; children: ReactNode }) {
   return (
@@ -27,135 +27,37 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
   )
 }
 
-const GYRO_TEXT: Record<GyroStatus, string> = {
-  idle: 'Motion sensors are off. Tap Enable to turn them on.',
-  waiting: 'Waiting for the motion sensors...',
-  active: 'Motion sensors are working. Tilt your phone like a steering wheel.',
-  denied: 'Motion access was denied. Allow it in your browser settings, or switch to Buttons.',
-  unavailable: 'No motion sensor found here. On-screen steering buttons are used instead.',
-}
-
-function TiltMeter({ getTilt, active }: { getTilt: () => { angle: number; steer: number }; active: boolean }) {
-  const [tilt, setTilt] = useState({ angle: 0, steer: 0 })
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(() => setTilt(getTilt()), 50)
-    return () => clearInterval(id)
-  }, [active, getTilt])
-  const steer = active ? tilt.steer : 0
-  return (
-    <div className="flex flex-col gap-1.5" aria-label="Live tilt reading">
-      <div className="relative h-3 rounded-full bg-white/12">
-        <span className="absolute left-1/2 top-0 h-3 w-px bg-white/50" />
-        <span
-          className="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-b from-[#b79dff] to-[#4d7dff] shadow-[0_0_14px_rgba(139,108,255,0.8)] transition-[left] duration-75"
-          style={{ left: `${50 + steer * 50}%` }}
-        />
-      </div>
-      <div className="flex justify-between text-[11px] tabular-nums text-white/55">
-        <span>Left</span>
-        <span>{active ? `${tilt.angle.toFixed(0)} deg` : '--'}</span>
-        <span>Right</span>
-      </div>
-    </div>
-  )
-}
-
 export function SettingsScreen({
   settings,
   update,
   go,
-  gyroStatus,
-  enableTilt,
-  calibrate,
-  getTilt,
 }: {
   settings: Settings
   update: (p: Partial<Settings>) => void
   go: (s: Screen) => void
-  gyroStatus: GyroStatus
-  enableTilt: () => void
-  calibrate: () => void
-  getTilt: () => { angle: number; steer: number }
 }) {
-  const [calibrated, setCalibrated] = useState(false)
   const onOff = [
     { value: 'on', label: 'On' },
     { value: 'off', label: 'Off' },
   ] as const
-  const tiltOn = settings.steering === 'tilt'
-  const active = gyroStatus === 'active'
   return (
     <Shell title="Settings" go={go}>
-      <Panel className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <Smartphone size={18} className="text-[#b79dff]" />
-          <h3 className="font-display text-lg font-bold tracking-[-0.02em]">Steering</h3>
-        </div>
-        <Row title="Mode" hint="Tilt your phone left and right to steer">
-          <Segmented
-            value={settings.steering}
-            options={[
-              { value: 'tilt', label: 'Tilt' },
-              { value: 'buttons', label: 'Buttons' },
-            ]}
-            onChange={(v) => update({ steering: v })}
-          />
+      <Panel className="flex flex-col gap-1">
+        <Row
+          title="Steering sensitivity"
+          hint={`${settings.steerSensitivity.toFixed(1)}x. Lower is calmer, higher steers more for the same wheel turn.`}
+        >
+          <div className="w-[190px]">
+            <Slider
+              label="Steering sensitivity"
+              min={0.6}
+              max={1.4}
+              step={0.1}
+              value={settings.steerSensitivity}
+              onChange={(v) => update({ steerSensitivity: Math.round(v * 10) / 10 })}
+            />
+          </div>
         </Row>
-        {tiltOn && (
-          <>
-            <Row title="Tilt sensitivity" hint={`${settings.tiltSensitivity.toFixed(1)}x. Lower is calmer, higher turns with less tilt.`}>
-              <div className="w-[190px]">
-                <Slider
-                  label="Tilt sensitivity"
-                  min={0.5}
-                  max={1.5}
-                  step={0.1}
-                  value={settings.tiltSensitivity}
-                  onChange={(v) => update({ tiltSensitivity: Math.round(v * 10) / 10 })}
-                />
-              </div>
-            </Row>
-            <Row title="Dead zone" hint={`${settings.tiltDeadzone.toFixed(1)} deg around neutral is ignored`}>
-              <div className="w-[190px]">
-                <Slider
-                  label="Tilt dead zone"
-                  min={1}
-                  max={8}
-                  step={0.5}
-                  value={settings.tiltDeadzone}
-                  onChange={(v) => update({ tiltDeadzone: v })}
-                />
-              </div>
-            </Row>
-            <Row title="Invert tilt" hint="Use if the car steers the wrong way">
-              <Segmented value={settings.tiltInvert ? 'on' : 'off'} options={[...onOff]} onChange={(v) => update({ tiltInvert: v === 'on' })} />
-            </Row>
-            <TiltMeter getTilt={getTilt} active={active} />
-            <p className="text-xs text-white/60">{GYRO_TEXT[gyroStatus]}</p>
-            <div className="flex flex-wrap gap-2">
-              {!active && (
-                <Btn variant="primary" onClick={enableTilt} disabled={gyroStatus === 'waiting'}>
-                  Enable motion sensors
-                </Btn>
-              )}
-              <Btn
-                icon={<Crosshair size={18} />}
-                disabled={!active}
-                onClick={() => {
-                  calibrate()
-                  setCalibrated(true)
-                  setTimeout(() => setCalibrated(false), 1600)
-                }}
-              >
-                {calibrated ? 'Neutral saved' : 'Calibrate neutral'}
-              </Btn>
-            </div>
-            <p className="text-[11px] text-white/45">
-              To calibrate, hold your phone the way you like to play and tap Calibrate. That position becomes straight ahead.
-            </p>
-          </>
-        )}
       </Panel>
 
       <Panel className="flex flex-col divide-y divide-white/10">
@@ -191,9 +93,18 @@ export function SettingsScreen({
   )
 }
 
+function SteerIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="2.2" />
+      <path d="M3.5 13.5 9.8 12.6 M20.5 13.5 14.2 12.6 M12 14.2 V20.8" />
+    </svg>
+  )
+}
+
 const STEPS: { icon: ReactNode; title: string; body: string }[] = [
-  { icon: <Smartphone size={20} />, title: 'Tilt to steer', body: 'Hold your phone like a steering wheel. Tilt left to steer left and right to steer right. The car accelerates on its own. Adjust sensitivity and set your neutral position in Settings.' },
-  { icon: <ArrowLeftRight size={20} />, title: 'No motion sensor?', body: 'On-screen steering buttons appear automatically, or pick Buttons in Settings. Keyboard: arrow keys or A / D.' },
+  { icon: <SteerIcon />, title: 'Steer with the wheel', body: 'Drag the wheel left or right with your finger. Small turns steer gently, bigger turns steer harder, and the wheel springs back to centre when you let go. Keyboard on desktop: arrow keys or A / D.' },
   { icon: <Octagon size={20} />, title: 'Brake and drift', body: 'Tap Brake to slow down. Hold Brake while steering at speed to drift through bends, which also charges nitro. Keyboard: S or Down.' },
   { icon: <Zap size={20} />, title: 'Nitro', body: 'Hold Nitro for a big speed boost. Collect blue canisters, drift and pass traffic closely to refill the tank. Keyboard: Space.' },
   { icon: <Coins size={20} />, title: 'Collect USDC coins', body: 'Drive through the blue USDC coins on the road to fill your coin counter and earn bonus credits. They are in-game collectibles only, with no monetary value.' },
@@ -232,7 +143,7 @@ export function AboutScreen({ go }: { go: (s: Screen) => void }) {
           </div>
         </div>
         <p className="text-pretty text-sm leading-relaxed text-white/75">
-          A fast arcade racer for phones and desktop. Steer by tilting your phone and race through eight levels of highways, mountain roads and city streets against the clock, dodge traffic, drift
+          A fast arcade racer for phones and desktop. Steer with the on-screen wheel and race through eight levels of highways, mountain roads and city streets against the clock, dodge traffic, drift
           through the bends and upgrade your car in the Garage.
         </p>
         <p className="text-pretty text-sm leading-relaxed text-white/75">

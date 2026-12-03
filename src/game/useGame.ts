@@ -3,7 +3,7 @@ import { isLevelUnlocked, levelById, MAX_UPGRADE, nextLevelOf, UPGRADE_COSTS } f
 import { Engine } from './engine'
 import { bestTimesOf, loadSave, writeSave } from './save'
 import type { ControlName } from './input'
-import type { GyroStatus, HudState, RaceResult, SaveData, Settings, TrackId, UpgradeKey } from './types'
+import type { HudState, RaceResult, SaveData, Settings, TrackId, UpgradeKey } from './types'
 
 export type Screen = 'loading' | 'menu' | 'levels' | 'garage' | 'settings' | 'howto' | 'about' | 'race'
 
@@ -29,7 +29,6 @@ export function useGame() {
   const [result, setResult] = useState<RaceResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [unlockedNext, setUnlockedNext] = useState<TrackId | null>(null)
-  const [gyroStatus, setGyroStatus] = useState<GyroStatus>('idle')
 
   const go = useCallback((next: Screen) => {
     const engine = engineRef.current
@@ -54,7 +53,6 @@ export function useGame() {
           canvas,
           {
             onHud: (h) => setHud(h),
-            onGyro: (st) => setGyroStatus(st),
             onResult: (r) => {
               setResult(r)
               const nextLevel = nextLevelOf(levelById(r.track))
@@ -127,8 +125,6 @@ export function useGame() {
     if (!isLevelUnlocked(saveRef.current.levels, levelById(track).level)) return
     setSave((s) => (s.selectedTrack === track ? s : { ...s, selectedTrack: track }))
     setUnlockedNext(null)
-    // must run inside the tap that started the race so iOS can show its motion prompt
-    if (saveRef.current.settings.steering === 'tilt') void engine.enableTilt()
     setResult(null)
     setHud(null)
     screenRef.current = 'race'
@@ -147,18 +143,9 @@ export function useGame() {
     engineRef.current?.restart()
   }, [])
 
-  const enableTilt = useCallback(() => {
-    void engineRef.current?.enableTilt()
+  const setSteer = useCallback((value: number) => {
+    engineRef.current?.setSteer(value)
   }, [])
-
-  const calibrate = useCallback(() => {
-    const engine = engineRef.current
-    if (!engine) return
-    const n = engine.calibrateTilt()
-    if (n !== null) setSave((s) => ({ ...s, settings: { ...s.settings, tiltNeutral: n } }))
-  }, [])
-
-  const getTilt = useCallback(() => engineRef.current?.getTilt() ?? { angle: 0, steer: 0 }, [])
 
   const setControl = useCallback((name: ControlName, down: boolean) => {
     engineRef.current?.input.setButton(name, down)
@@ -203,10 +190,7 @@ export function useGame() {
     canvasRef,
     stageRef,
     setControl,
-    gyroStatus,
-    enableTilt,
-    calibrate,
-    getTilt,
+    setSteer,
     startRace: (track: TrackId) => {
       void runRace(track)
     },

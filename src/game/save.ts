@@ -7,15 +7,22 @@ const OLD_KEY = 'arc-street-racing:v1'
 const zeroUpgrades = (): Upgrades => ({ speed: 0, handling: 0, accel: 0, nitro: 0 })
 
 export const DEFAULT_SETTINGS: Settings = {
-  steering: 'tilt',
-  tiltSensitivity: 0.8,
-  tiltNeutral: 0,
-  tiltDeadzone: 3.5,
-  tiltInvert: false,
+  steerSensitivity: 1,
   sound: true,
   quality: 'high',
   units: 'kmh',
   vibration: true,
+}
+
+/** Keep only the settings this version knows about (older saves had tilt options). */
+function pickSettings(s: Partial<Settings>): Partial<Settings> {
+  const out: Partial<Settings> = {}
+  if (typeof s.sound === 'boolean') out.sound = s.sound
+  if (s.quality === 'low' || s.quality === 'high') out.quality = s.quality
+  if (s.units === 'kmh' || s.units === 'mph') out.units = s.units
+  if (typeof s.vibration === 'boolean') out.vibration = s.vibration
+  if (typeof s.steerSensitivity === 'number') out.steerSensitivity = s.steerSensitivity
+  return out
 }
 
 export function defaultSave(): SaveData {
@@ -39,8 +46,7 @@ export function defaultSave(): SaveData {
 export function loadSave(): SaveData {
   const base = defaultSave()
   try {
-    const current = localStorage.getItem(KEY)
-    const raw = current ?? localStorage.getItem(OLD_KEY)
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY)
     if (!raw) return base
     const data = JSON.parse(raw) as Partial<SaveData>
     const merged: SaveData = {
@@ -49,18 +55,18 @@ export function loadSave(): SaveData {
       colors: { ...base.colors, ...(data.colors ?? {}) },
       upgrades: { ...base.upgrades },
       levels: { ...(data.levels ?? {}) },
-      settings: { ...base.settings, ...(data.settings ?? {}) },
+      settings: {
+        ...base.settings,
+        ...pickSettings((data.settings ?? {})),
+      },
     }
     for (const c of CARS) {
       merged.upgrades[c.id] = { ...zeroUpgrades(), ...(data.upgrades?.[c.id] ?? {}) }
     }
     if (!CARS.some((c) => c.id === merged.selectedCar)) merged.selectedCar = 'viper'
     if (!/^level[1-8]$/.test(merged.selectedTrack)) merged.selectedTrack = 'level1'
-    if (!current) merged.settings.tiltSensitivity = 0.8 // older, more sensitive steering curve: start from the new default
-    const sens = merged.settings.tiltSensitivity
-    merged.settings.tiltSensitivity = Math.min(1.5, Math.max(0.5, Number.isFinite(sens) ? sens : 0.8))
-    const dz = merged.settings.tiltDeadzone
-    merged.settings.tiltDeadzone = Math.min(8, Math.max(1, Number.isFinite(dz) ? dz : 3.5))
+    const sens = merged.settings.steerSensitivity
+    merged.settings.steerSensitivity = Math.min(1.4, Math.max(0.6, Number.isFinite(sens) ? sens : 1))
     if (typeof merged.coins !== 'number' || Number.isNaN(merged.coins)) merged.coins = base.coins
     return merged
   } catch {

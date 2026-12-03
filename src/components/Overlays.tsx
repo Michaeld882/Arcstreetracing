@@ -1,4 +1,4 @@
-import { ChevronRight, Crosshair, Flag, Home, LayoutGrid, LockOpen, Pause, Play, RotateCcw, Star, TimerOff, Trophy } from 'lucide-react'
+import { ChevronRight, Flag, Home, LayoutGrid, LockOpen, Pause, Play, RotateCcw, Star, TimerOff, Trophy } from 'lucide-react'
 import { levelById } from '@/game/data'
 import { formatTime, toDisplaySpeed, unitLabel } from '@/game/format'
 import type { RaceResult, SpeedUnit } from '@/game/types'
@@ -28,12 +28,10 @@ export function PauseMenu({
   onResume,
   onRestart,
   onMenu,
-  onCalibrate,
 }: {
   onResume: () => void
   onRestart: () => void
   onMenu: () => void
-  onCalibrate: (() => void) | null
 }) {
   return (
     <div className="safe-pad pointer-events-auto absolute inset-0 z-10 flex items-center justify-center bg-[#0b1530]/70 backdrop-blur-sm">
@@ -45,11 +43,6 @@ export function PauseMenu({
         <Btn variant="primary" size="lg" icon={<Play size={20} fill="currentColor" />} onClick={onResume}>
           Resume
         </Btn>
-        {onCalibrate && (
-          <Btn icon={<Crosshair size={18} />} onClick={onCalibrate}>
-            Set tilt neutral
-          </Btn>
-        )}
         <Btn icon={<RotateCcw size={18} />} onClick={onRestart}>
           Restart race
         </Btn>
